@@ -2,21 +2,24 @@ import os
 
 PROJECT_NAME = "blackarrow-inventory-project"
 
-AWS_REGION = os.getenv(
-    "AWS_DEFAULT_REGION",
-    "us-east-1"
-)
+AWS_REGION = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
 
-REQUIRED_TAGS = [
-    "Name",
-    "Environment",
-    "Owner",
-    "CostCenter"
-]
+REQUIRED_TAGS = ["Name", "Environment", "Owner", "CostCenter"]
 
 REPORT_DIRECTORY = "reports"
 
-REPORT_BUCKET = os.getenv(
-    "REPORT_BUCKET",
-    ""
-)
+REPORT_BUCKET = os.getenv("REPORT_BUCKET", "")
+# Illustrative EBS storage pricing for us-east-1
+# Estimated USD per GB per month
+
+EBS_STORAGE_PRICING = {
+    "us-east-1": {
+        "gp3": 0.080,
+        "gp2": 0.100,
+        "io1": 0.125,
+        "io2": 0.125,
+        "st1": 0.045,
+        "sc1": 0.015,
+        "standard": 0.050,
+    }
+}
