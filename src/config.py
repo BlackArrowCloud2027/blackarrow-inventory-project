@@ -23,3 +23,5 @@ EBS_STORAGE_PRICING = {
         "standard": 0.050,
     }
 }
+# RDS configuration
+RDS_MIN_BACKUP_RETENTION_DAYS = 7

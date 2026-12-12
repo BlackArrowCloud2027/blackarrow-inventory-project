@@ -202,6 +202,27 @@ flowchart LR
 
 Use short-lived OIDC credentials, reviewed deployment plans and scoped IAM permissions. Pin action versions and never commit credentials, Terraform state, saved plans or live inventory reports.
 
+## RDS inventory and database governance
+
+The Amazon RDS inventory collector provides read-only discovery and configuration analysis of database instances across the configured AWS region.
+
+| Capability | Implementation |
+|---|---|
+| Database discovery | Paginated boto3 RDS API calls |
+| Engine inventory | Database engine and version reporting |
+| Compute inventory | Database instance class identification |
+| Storage inventory | Allocated storage, storage type, IOPS and throughput |
+| Encryption | Detection of unencrypted database storage |
+| Public accessibility | Identification of publicly accessible databases |
+| High availability | Standalone database Multi-AZ evaluation |
+| Backup governance | Configurable minimum backup retention policy |
+| Deletion protection | Detection of unprotected standalone databases |
+| Resource governance | Required tag compliance |
+| FinOps | Identification of stopped databases for review |
+
+Cluster-managed databases are identified separately. Cluster-level availability, backup and deletion protection analysis is deferred to a future enhancement.
+
+The collector does not modify or delete AWS resources. Findings represent configuration review opportunities rather than confirmed vulnerabilities or guaranteed cost savings.
 ## Security baseline
 
 | Control | Current or target behavior |
@@ -275,7 +296,7 @@ After serverless deployment is implemented, disable the schedule and review a Te
 - [x] Phase 2 — Project directory structure
 - [x] Phase 3 — EC2 inventory collector
 - [x] Phase 4 — EBS inventory collector
-- [ ] Phase 5 — RDS inventory collector
+- [x] Phase 5 — RDS inventory collector
 - [ ] Phase 6 — S3 inventory collector
 - [ ] Phase 7 — FinOps and tagging analysis
 - [ ] Phase 8 — CSV and JSON reporting
