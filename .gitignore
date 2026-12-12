@@ -1,0 +1,34 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# AWS credentials and secrets
+.aws/
+.env
+.env.*
+*.pem
+*.key
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash.log
+
+# Generated reports
+reports/*
+!reports/.gitkeep
+
+# Deployment artifacts
+build/
+dist/
+*.zip
+
+# IDE
+.vscode/
