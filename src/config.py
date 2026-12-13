@@ -25,3 +25,14 @@ EBS_STORAGE_PRICING = {
 }
 # RDS configuration
 RDS_MIN_BACKUP_RETENTION_DAYS = 7
+# S3 governance configuration
+S3_REQUIRE_VERSIONING = True
+S3_REQUIRE_LIFECYCLE = True
+S3_REQUIRE_ACCESS_LOGGING = True
+S3_REQUIRE_PUBLIC_ACCESS_BLOCK = True
+
+S3_APPROVED_ENCRYPTION_TYPES = [
+    "AES256",
+    "aws:kms",
+    "aws:kms:dsse",
+]

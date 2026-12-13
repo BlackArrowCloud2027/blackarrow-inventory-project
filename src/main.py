@@ -6,6 +6,7 @@ import boto3
 from src.collectors.ebs import collect_ebs_volumes
 from src.collectors.ec2 import collect_ec2_instances
 from src.collectors.rds import collect_rds_instances
+from src.collectors.s3 import collect_s3_buckets
 from src.config import AWS_REGION, PROJECT_NAME
 
 logging.basicConfig(
@@ -27,8 +28,9 @@ def main():
     ec2_inventory = collect_ec2_instances(session, AWS_REGION)
     ebs_inventory = collect_ebs_volumes(session, AWS_REGION)
     rds_inventory = collect_rds_instances(session, AWS_REGION)
+    s3_inventory = collect_s3_buckets(session, AWS_REGION)
 
-    inventory = ec2_inventory + ebs_inventory
+    inventory = ec2_inventory + ebs_inventory + rds_inventory + s3_inventory
 
     stopped_instances = sum(
         1 for resource in ec2_inventory if resource["state"] == "stopped"
@@ -65,7 +67,10 @@ def main():
     )
 
     noncompliant_resources = sum(
-        1 for resource in inventory if not resource["tag_compliant"]
+        1 for resource in inventory if resource["tag_compliant"] is False
+    )
+    unknown_tag_compliance = sum(
+        1 for resource in inventory if resource["tag_compliant"] is None
     )
 
     stopped_databases = sum(
@@ -96,6 +101,43 @@ def main():
         1 for resource in rds_inventory if resource["cluster_managed"]
     )
 
+    incomplete_public_access_block = sum(
+        1 for resource in s3_inventory if resource["public_access_blocked"] is False
+    )
+
+    public_bucket_policies = sum(
+        1 for resource in s3_inventory if resource["public_policy"] is True
+    )
+
+    unversioned_buckets = sum(
+        1
+        for resource in s3_inventory
+        if resource["versioning"] is not None and resource["versioning"] != "Enabled"
+    )
+
+    buckets_without_lifecycle = sum(
+        1 for resource in s3_inventory if resource["enabled_lifecycle_rule_count"] == 0
+    )
+
+    buckets_without_logging = sum(
+        1 for resource in s3_inventory if resource["logging_enabled"] is False
+    )
+
+    kms_encrypted_buckets = sum(
+        1
+        for resource in s3_inventory
+        if any(
+            encryption_type in ("aws:kms", "aws:kms:dsse")
+            for encryption_type in resource["encryption_types"]
+        )
+    )
+
+    buckets_with_incomplete_checks = sum(
+        1
+        for resource in s3_inventory
+        if "access_denied" in resource["configuration_checks"].values()
+    )
+
     print("\nRDS INVENTORY SUMMARY")
     print("=" * 60)
     print(f"Total RDS instances: {len(rds_inventory)}")
@@ -120,6 +162,7 @@ def main():
     print(f"Unencrypted EBS volumes: {unencrypted_volumes}")
     print(f"Total EBS storage: {total_storage} GB")
     print(f"Noncompliant resources: {noncompliant_resources}")
+    print(f"Unknown tag compliance: {unknown_tag_compliance}")
 
     print("\nFINOPS SUMMARY")
     print("=" * 60)
@@ -132,6 +175,17 @@ def main():
 
     if unpriced_volumes:
         print("WARNING: Cost estimates exclude unpriced volumes.")
+
+    print("\nS3 INVENTORY SUMMARY")
+    print("=" * 60)
+    print(f"Total S3 buckets: {len(s3_inventory)}")
+    print(f"Incomplete public access block: {incomplete_public_access_block}")
+    print(f"Public bucket policies: {public_bucket_policies}")
+    print(f"Buckets without versioning: {unversioned_buckets}")
+    print(f"Buckets without lifecycle rules: {buckets_without_lifecycle}")
+    print(f"Buckets without access logging: {buckets_without_logging}")
+    print(f"KMS-encrypted buckets: {kms_encrypted_buckets}")
+    print(f"Buckets with incomplete checks: {buckets_with_incomplete_checks}")
 
 
 if __name__ == "__main__":
