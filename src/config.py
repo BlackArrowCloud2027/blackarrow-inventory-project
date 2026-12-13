@@ -6,7 +6,9 @@ AWS_REGION = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
 
 REQUIRED_TAGS = ["Name", "Environment", "Owner", "CostCenter"]
 
-REPORT_DIRECTORY = "reports"
+# Report generation configuration
+REPORT_DIRECTORY = os.getenv("REPORT_DIRECTORY", "reports")
+REPORT_SCHEMA_VERSION = "1.0"
 
 REPORT_BUCKET = os.getenv("REPORT_BUCKET", "")
 # Illustrative EBS storage pricing for us-east-1
