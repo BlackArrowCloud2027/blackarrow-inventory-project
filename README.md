@@ -13,9 +13,9 @@
 
 ## Overview
 
-This project in the Black Arrow cloud engineering portfolio establishes a repeatable AWS resource inventory and FinOps analysis platform. It demonstrates Python automation, AWS API integration, resource governance, security assessment and cost visibility, with a planned transition to scheduled serverless execution and infrastructure as code.
+This project in the Black Arrow cloud engineering portfolio establishes a repeatable AWS resource inventory and FinOps analysis platform. It demonstrates Python automation, AWS API integration, resource governance, security assessment and cost visibility, with a locally validated Lambda execution path and S3 report publisher. Scheduled execution and infrastructure as code remain planned.
 
-> **Project status (December 23, 2026):** Phases 1–9 have passed local implementation and validation, including 54 automated tests and a live three-region AWS inventory with 11 reports. Phase 9 repository publication remains pending. Phase 10 (Lambda integration) is next. This is a personal lab, not a production-certified environment.
+> **Project status (December 23, 2026):** Phases 1–9 are complete; Phase 9 was published to `main` in commit `0eaee2d`. Phase 10 (Lambda integration and S3 publication) is implemented and locally validated with 76 passing automated tests. Phase 10 feature branch publication and merge are pending. No Lambda infrastructure or live S3 report delivery has been deployed for this milestone. This is a personal lab, not a production-certified environment.
 
 ## Objectives
 
@@ -25,6 +25,7 @@ This project in the Black Arrow cloud engineering portfolio establishes a repeat
 - Estimate recurring EBS storage charges using configurable regional rates.
 - Discover EC2, EBS and RDS across selected AWS regions and collect account-wide S3 inventory once per run.
 - Generate structured JSON and CSV reports.
+- Reuse the inventory and reporting engine in a Lambda handler with validated S3 report publication.
 - Deploy scheduled inventory automation using Lambda, EventBridge and Terraform.
 - Maintain automated tests and extend validation to GitHub Actions.
 
@@ -54,23 +55,32 @@ flowchart TD
 
 The application uses the active AWS credential chain and a configurable primary region, defaulting to `us-east-1`. Regional collectors execute in each selected region, while S3 general-purpose bucket discovery runs once per account. Scan coverage distinguishes successful empty scans, partial failures and complete failures. Collectors perform read-only discovery; no automated remediation is performed.
 
-### AWS — target serverless architecture (planned)
+### AWS — serverless application and target infrastructure
 
 ```mermaid
 flowchart TD
-    S[EventBridge schedule] --> L[Lambda Python 3.13]
-    L --> C[Resource collectors]
-    C --> E[EC2 and EBS]
-    C --> R[RDS]
-    C --> B[S3 inventory]
-    C --> F[FinOps and governance analysis]
-    F --> J[JSON and CSV reports]
-    J --> D[Private encrypted S3 report bucket]
-    L --> W[CloudWatch Logs]
-    T[Terraform] -. provisions .-> L
-    T -. provisions .-> S
+    S["EventBridge schedule (planned)"] -. invokes .-> L
+    subgraph APP["Lambda application — locally validated"]
+        L["src.lambda_handler.lambda_handler"] --> O[Inventory orchestrator]
+        O --> C[EC2, EBS and RDS by region]
+        O --> B[Account-wide S3 discovery]
+        C --> F[Governance, FinOps and regional analysis]
+        B --> F
+        F --> J["11 reports in isolated /tmp directory"]
+        J --> P[S3 report publisher]
+        P --> M[Completion manifest uploaded last]
+        M --> R[Structured execution result]
+    end
+    P -. mocked upload .-> D["Private encrypted report bucket (planned)"]
+    M -. mocked upload .-> D
+    L -. logging .-> W["CloudWatch Logs (planned)"]
+    T["Terraform (planned)"] -. provisions .-> S
     T -. provisions .-> D
+    T -. provisions .-> W
+    T -. provisions Lambda and IAM .-> L
 ```
+
+The Lambda handler and publisher have passed local tests using mocked inventory and S3 API boundaries. The actual analysis and reporting engines run in those integration tests. The diagram shows the intended cloud architecture, not deployed resources.
 
 ### Technology mapping
 
@@ -91,13 +101,14 @@ flowchart TD
 | Centralized FinOps analysis | Python analysis engine | Implemented |
 | Structured reporting | JSON and CSV files | Implemented |
 | Multi-region discovery | Boto3 regional clients and region filtering | Implemented; live validated |
-| Serverless execution | AWS Lambda | Planned |
+| Serverless execution | Python Lambda handler | Implemented; locally validated, deployment pending |
 | Scheduled automation | Amazon EventBridge | Planned |
-| Report storage | Amazon S3 | Planned |
+| Report publication | Boto3 S3 `PutObject` and completion manifest | Implemented; mocked API validation passed |
+| Report storage | Private encrypted Amazon S3 bucket | Infrastructure planned |
 | Infrastructure as code | Terraform | Planned |
 | Identity and access | AWS IAM execution role | Planned |
 | Monitoring | Amazon CloudWatch | Planned |
-| Automated testing | Python unittest and simulated reporting validation | 54 discovered tests passed; further coverage planned |
+| Automated testing | Python unittest and simulated reporting validation | 76 discovered tests passed; further coverage planned |
 | CI/CD automation | GitHub Actions | Planned |
 | Version control | Git and GitHub | Implemented |
 
@@ -119,7 +130,9 @@ The default mode scans the primary region only. Multi-region mode discovers acco
 | `AWS_INCLUDED_REGIONS` | Empty | Comma-separated allowlist; empty means all enabled regions in multi-region mode |
 | `AWS_EXCLUDED_REGIONS` | Empty | Comma-separated exclusion list |
 | `REPORT_DIRECTORY` | `reports` | Local report output directory |
-| `REPORT_BUCKET` | Empty | Reserved for future serverless report storage |
+| `REPORT_BUCKET` | Empty | Required destination bucket for Lambda publication; not required by local CLI |
+| `REPORT_PREFIX` | `inventory` | S3 key prefix for timestamped report sets |
+| `LAMBDA_REPORT_DIRECTORY` | `/tmp/blackarrow-reports` | Base directory for isolated temporary Lambda report files |
 
 Configuration is loaded at Python startup. Set environment variables before launching the application.
 
@@ -139,7 +152,7 @@ blackarrow-inventory-project/
 │   ├── config.py
 │   ├── main.py
 │   ├── inventory.py
-│   ├── lambda_handler.py   # Planned
+│   ├── lambda_handler.py
 │   ├── collectors/
 │   │   ├── __init__.py
 │   │   ├── ec2.py
@@ -157,7 +170,8 @@ blackarrow-inventory-project/
 │       ├── tagging.py
 │       ├── pricing.py
 │       ├── regions.py
-│       └── reporting.py
+│       ├── reporting.py
+│       └── s3_publisher.py
 ├── terraform/
 │   ├── modules/
 │   └── environments/dev/
@@ -166,10 +180,12 @@ blackarrow-inventory-project/
 │   └── .gitkeep
 ├── scripts/
 │   ├── test_inventory.py
+│   ├── test_lambda_handler.py
 │   ├── test_main.py
 │   ├── test_regional.py
 │   ├── test_reporting.py   # Simulated validation
-│   └── test_reporting_v11.py
+│   ├── test_reporting_v11.py
+│   └── test_s3_publisher.py
 ├── diagrams/
 ├── docs/
 ├── requirements.txt
@@ -245,11 +261,36 @@ This example selects three regional scopes, for nine regional collector executio
 
 Unexpected programming errors may propagate separately. A successful empty scan is not a failure. Complete collection failure does not produce governance reports.
 
-### 5. Deploy serverless infrastructure (planned)
+### 5. Validate the serverless application locally
+
+```powershell
+python -m scripts.test_s3_publisher
+python -m scripts.test_lambda_handler
+python -m unittest discover -s scripts -p "test_*.py" -v
+```
+
+The targeted suites mock AWS calls and use temporary directories. They require no live report bucket or AWS infrastructure. Do not directly invoke the handler against a real account until the designated bucket and execution role have been provisioned and reviewed.
+
+### 6. Deploy serverless infrastructure (planned)
 
 Use Terraform to provision a Lambda function, least-privilege execution role, encrypted private S3 report bucket, CloudWatch logging and an EventBridge schedule. Validate manually before enabling scheduled execution. Deployment commands will be added when the Terraform roots are implemented.
 
-### 6. Configure CI/CD (planned)
+| Proposed Lambda setting | Initial development value |
+|---|---|
+| Function name | `blackarrow-inventory-dev` |
+| Runtime | Python 3.13 |
+| Handler | `src.lambda_handler.lambda_handler` |
+| Architecture | `x86_64` |
+| Memory | 512 MB |
+| Timeout | 300 seconds |
+| Ephemeral storage | 512 MB |
+| VPC attachment | None initially |
+| CloudWatch log retention | 30 days |
+| Schedule | Daily, enabled after manual validation |
+
+These are proposed settings, not deployed configuration. Measure actual runtime, memory usage and API retry behavior before enabling recurring execution. Configure the report bucket and region allowlist through infrastructure configuration; use the execution role instead of embedded credentials.
+
+### 7. Configure CI/CD (planned)
 
 ```mermaid
 flowchart LR
@@ -337,6 +378,54 @@ Estimates are storage-only and illustrative. No automated remediation is perform
 
 All 11 reports use reporting schema v1.1 metadata as implemented. Reports are written to timestamped UTC directories under `reports/` by default. Local publication uses staging and cleanup to avoid publishing incomplete report sets. CSV output includes formula injection mitigation. Generated reports must remain excluded from Git because they can contain sensitive infrastructure metadata.
 
+## Lambda execution and S3 report publication
+
+`src/lambda_handler.py` reuses `run_inventory`, `analyze_inventory`, regional analysis and the existing reporting engine. It validates the destination bucket setting before discovery, preserves scan metadata, generates a report set in an invocation-specific temporary directory and calls `src/utils/s3_publisher.py`. Local temporary files are cleaned up on normal completion and handled exceptions; abrupt termination or timeout can leave temporary files behind.
+
+The publisher validates the exact expected filenames, report count, file locations and nonempty contents before uploading. JSON and CSV content types are set explicitly. A timestamped UTC prefix separates successive report sets. A successful publication consists of **11 report objects plus one completion manifest**, for 12 S3 objects.
+
+### Object layout
+
+```text
+s3://<designated-report-bucket>/inventory/<UTC-run-timestamp>/
+    resource_inventory.json
+    resource_inventory.csv
+    governance_analysis.json
+    prioritized_findings.csv
+    finops_opportunities.csv
+    tag_compliance.csv
+    executive_summary.json
+    regional_analysis.json
+    regional_summary.csv
+    scan_coverage.json
+    scan_coverage.csv
+    _manifest.json
+```
+
+The manifest is uploaded last and records `publication_status`, `inventory_status`, `report_count` and the object keys. Consumers should process only completed report sets with a valid manifest, and check the inventory status separately. `COMPLETE` describes publication, not necessarily complete AWS collection coverage.
+
+### Execution behavior
+
+| Condition | Report publication | Handler behavior |
+|---|---|---|
+| Successful collection | 11 reports and manifest | Returns `SUCCESS` |
+| Partial collection | 11 reports and manifest with partial status | Returns `PARTIAL` and logs warning |
+| Complete collection failure | None | Raises exception |
+| Missing report bucket | None | Raises before inventory discovery |
+| Authentication, analysis or report generation failure | None | Propagates exception |
+| Report upload failure | Some objects may remain; completion manifest not intentionally uploaded | Propagates exception |
+| Manifest upload failure | Report objects may remain | Propagates exception |
+
+The structured result includes the request ID, schema version, scan status, selected regions, resource and finding totals, scan counts and coverage, inventory duration, published report count, destination bucket, run prefix and manifest key.
+
+### Operational limitations and hardening
+
+- AWS inventory and S3 writes are mocked in the Lambda tests; real IAM, bucket policy, encryption and Lambda runtime behavior remain unverified.
+- Manifest-last publication is a completion convention, not an atomic multi-object transaction. An ambiguous network failure may occur after S3 accepts a write.
+- Repeated invocations are isolated, but retry idempotency is not implemented. Retries can create additional report sets; incomplete prefixes and retention require an explicit lifecycle/cleanup design.
+- Partial results are deliberately returned rather than raised; future monitoring must detect partial coverage separately from invocation errors.
+- Restrict the reporting bucket and CloudWatch logs to authorized users. Reports can contain sensitive account and infrastructure metadata.
+
 ## Testing and validation
 
 ```powershell
@@ -349,7 +438,7 @@ python -m unittest discover -s scripts -p "test_*.py" -v
 
 The standalone simulated reporting test passed with two synthetic resources, 11 reports, three findings, 50% tag compliance, 100% assessment coverage, $8 monthly and $96 annual potential savings. These values are synthetic, not actual billing data.
 
-On December 23, 2026, local test discovery reported 54 passing tests:
+On December 23, 2026, Phase 10 local test discovery reported 76 passing tests:
 
 | Test suite | Passed |
 |---|---:|
@@ -357,25 +446,30 @@ On December 23, 2026, local test discovery reported 54 passing tests:
 | Main application | 7/7 |
 | Regional analysis | 16/16 |
 | Enhanced reporting v1.1 | 17/17 |
-| **Total** | **54/54** |
+| S3 report publisher | 11/11 |
+| Lambda integration | 11/11 |
+| **Total** | **76/76** |
 
-Compilation, Ruff linting and formatting (25 files) also passed. Tests cover simulated access denial, throttling, endpoint failures, partial and empty scans, regional reconciliation, formula injection mitigation and report publication cleanup. Additional collector-level API tests and CI/CD integration remain planned.
+Compilation, Ruff linting and formatting (28 files) also passed. Tests cover simulated access denial, throttling, endpoint failures, partial and empty scans, regional reconciliation, formula injection mitigation and report publication cleanup.
+
+Phase 10 adds report-set validation, content types, manifest ordering and contents, partial inventory publication, error propagation, missing destination configuration, invocation isolation and temporary directory cleanup. The Lambda integration suite uses synthetic inventories, executes the actual analysis, reporting and publisher logic, and captures mocked S3 uploads. It does not establish live AWS delivery or actual Lambda performance. Additional collector-level API tests, populated Lambda integration fixtures and CI/CD integration remain planned.
 
 ## Security baseline
 
 | Control | Current or target behavior |
 |---|---|
-| Identity | Read-only discovery; least-privilege IAM |
-| Encryption | Detect unencrypted EBS volumes; encrypted report storage planned |
+| Identity | Read-only discovery; dedicated least-privilege Lambda role planned |
+| Encryption | Detect unencrypted EBS and RDS storage and evaluate S3 encryption; private encrypted report bucket planned |
 | Governance | Evaluate required tags and report findings |
 | Remediation | No automatic resource deletion or modification |
-| Data protection | Keep live inventory and credentials out of Git |
+| Data protection | Keep live inventory and credentials out of Git; invocation-specific temporary file cleanup tested |
+| Report delivery | Manifest-last publication validated with mocks; real bucket access controls pending |
 | Monitoring | Local application logging; CloudWatch planned |
 | CI/CD | OIDC and automated validation planned |
 
 ## Required IAM permissions
 
-The inventory application requires read-only AWS API permissions to discover resources and evaluate their configuration.
+The inventory collectors require read-only AWS API permissions to discover resources and evaluate their configuration. Serverless report delivery adds a separate, narrowly scoped write permission for the designated report destination.
 
 ### EC2 and EBS
 
@@ -416,7 +510,15 @@ The S3 collector does not require access to bucket objects and does not use the 
 - `s3:PutObject`
 - `s3:DeleteObject`
 
-A dedicated least-privilege Lambda execution role will be provisioned using Terraform during the infrastructure implementation phase. Future report-writing permissions will be restricted to the designated reporting bucket and object prefix.
+A dedicated least-privilege Lambda execution role will be provisioned using Terraform during the infrastructure implementation phase. The S3 publisher (separate from the S3 discovery collector) will require:
+
+| Permission | Intended scope |
+|---|---|
+| `s3:PutObject` | Designated report bucket and configured object prefix, including the completion manifest |
+| `logs:CreateLogStream`, `logs:PutLogEvents` | Designated Lambda log group and streams |
+| KMS permissions, if using SSE-KMS | Only the selected reporting key and required operations |
+
+Provision the log group with Terraform or allow log group creation where needed. The publisher does not need object read, delete or bucket administration privileges. Enforce the bucket encryption configuration and public access blocking through infrastructure, and validate the resulting effective permissions before deployment.
 
 Access-denied S3 configuration responses are recorded as incomplete evaluations rather than confirmed compliance failures.
 
@@ -478,7 +580,9 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] Executive summary reporting implemented.
 - [x] Regional analysis and scan coverage reports implemented.
 - [x] All 11 reports generated and validated locally.
-- [ ] AWS Lambda handler implemented.
+- [x] AWS Lambda handler implemented and locally validated.
+- [x] S3 report publisher and completion manifest implemented and tested using mocks.
+- [x] Partial execution, failure propagation and temporary directory cleanup tested.
 - [ ] Terraform infrastructure deployed.
 - [ ] Encrypted S3 report storage configured.
 - [ ] EventBridge scheduled execution configured.
@@ -492,13 +596,14 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] Automated unit tests implemented.
 - [ ] Expand mocked AWS API tests at the individual collector level.
 - [ ] GitHub Actions validation pipeline implemented.
-- [ ] End-to-end serverless execution validated.
+- [x] Local Lambda integration and mocked S3 publication validated.
+- [ ] End-to-end live AWS Lambda execution and report delivery validated.
 - [ ] Final architecture documentation completed.
 - [ ] Actual deployment costs and cleanup results documented.
 
 ## Cost management
 
-The current local collector does not provision AWS infrastructure. Existing resources continue to incur their normal charges; API requests may also incur charges where applicable. EBS estimates use configurable illustrative `us-east-1` storage rates, not live billing data. Other regions and unconfigured volume types are reported as unpriced. The example rates below are illustrative; verify active rates in `src/config.py` before relying on estimates.
+The current local collector and mocked serverless tests do not provision AWS infrastructure. Future deployment adds Lambda execution, S3 storage and requests, CloudWatch logging and potentially KMS and scheduling costs; measure these during live validation. Existing resources continue to incur their normal charges; API requests may also incur charges where applicable. EBS estimates use configurable illustrative `us-east-1` storage rates, not live billing data. Other regions and unconfigured volume types are reported as unpriced. The example rates below are illustrative; verify active rates in `src/config.py` before relying on estimates.
 
 | Example volume type | Assumed USD per GB-month |
 |---|---:|
@@ -515,7 +620,7 @@ Unattached volumes and gp2 volumes are review opportunities, not guaranteed savi
 
 ## Cleanup
 
-Local inventory execution requires no cloud resource cleanup. Do not delete inventoried resources as part of project cleanup. Remove generated local reports securely when no longer needed.
+Local inventory execution and mocked Lambda tests require no cloud resource cleanup. Do not delete inventoried resources as part of project cleanup. Remove generated local reports securely when no longer needed. The handler cleans invocation-specific temporary files during normal and exceptional exits; review storage after abnormal termination.
 
 After serverless deployment is implemented, disable the schedule and review a Terraform destruction plan for project-owned resources only. Preserve required reports and state until dependent infrastructure is removed. Verify billing after cleanup.
 
@@ -530,7 +635,7 @@ After serverless deployment is implemented, disable the schedule and review a Te
 - [x] Phase 7 — Centralized FinOps and tagging analysis
 - [x] Phase 8 — CSV and JSON reporting
 - [x] Phase 9 — Multi-region inventory
-- [ ] Phase 10 — AWS Lambda handler
+- [x] Phase 10 — AWS Lambda handler and S3 publisher (locally validated; merge pending)
 - [ ] Phase 11 — Terraform infrastructure
 - [ ] Phase 12 — AWS deployment
 - [ ] Phase 13 — EventBridge scheduled automation
@@ -543,12 +648,12 @@ Future enhancements: multi-account inventory, AWS Organizations integration, AWS
 
 ## Implementation progress
 
-Development milestone: **9 of 17 phases implemented and validated (52.9%, rounded to 53%)**. Phase 9 repository publication remains pending at the time of this update. This measures development phases, not production readiness.
+Development milestone: **10 of 17 phases implemented and locally validated (58.8%, rounded to 59%)**. Phase 9 is published on `main`; Phase 10 feature branch review, publication and merge are pending. This measures development phases, not production readiness.
 
-![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-53%25-FF1A1A?style=for-the-badge)
+![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-59%25-FF1A1A?style=for-the-badge)
 ![Collectors](https://img.shields.io/badge/Collectors-4%20of%204-success?style=for-the-badge)
-![Automated Tests](https://img.shields.io/badge/Tests-54%2F54-success?style=for-the-badge)
-![Scan Coverage](https://img.shields.io/badge/Scan%20Coverage-100%25-success?style=for-the-badge)
+![Automated Tests](https://img.shields.io/badge/Tests-76%2F76-success?style=for-the-badge)
+![Scan Coverage](https://img.shields.io/badge/Phase%209%20Scan%20Coverage-100%25-success?style=for-the-badge)
 ![Reporting](https://img.shields.io/badge/Reports-11-blue?style=for-the-badge)
 ![Schema](https://img.shields.io/badge/Schema-v1.1-blue?style=for-the-badge)
 ![Deployment](https://img.shields.io/badge/Deployment-Pending-yellow?style=for-the-badge)
@@ -581,13 +686,31 @@ Account-wide S3 discovery returned resources outside the selected regional scope
 | Centralized governance and FinOps | Implemented and validated |
 | Structured reporting | 11 reports; simulated and live validation passed |
 | Multi-region orchestration | Live validated across three selected regions |
-| Lambda, Terraform and EventBridge | Planned |
-| Automated testing | 54 tests passed; further coverage planned |
+| Lambda handler and S3 report publisher | Implemented and locally validated; live deployment pending |
+| Terraform, IAM, EventBridge and CloudWatch | Planned |
+| Automated testing | 76 tests passed; further coverage planned |
 | GitHub Actions CI/CD | Planned |
+
+### Local serverless validation — December 23, 2026
+
+| Validation metric | Result |
+|---|---:|
+| Phase 9 regression tests | 54/54 |
+| S3 publisher tests | 11/11 |
+| Lambda integration tests | 11/11 |
+| Total discovered automated tests | 76/76 |
+| Report objects per completed mocked publication | 11 |
+| Completion manifest objects | 1 |
+| Simulated partial scan coverage | 90% |
+| Python files passing format check | 28 |
+| Remaining Ruff violations | 0 |
+| Live Lambda deployment | Pending |
+
+The successful Lambda integration tests demonstrate local application behavior at mocked AWS boundaries. The earlier live inventory results describe the CLI execution, not a deployed Lambda.
 
 ### Next milestone
 
-Phase 10 — AWS Lambda integration. Reuse the inventory and analysis modules, adapt execution to the Lambda runtime, and validate the handler before provisioning infrastructure. The observed S3 collector duration was approximately 42 seconds, so Lambda timeout and performance testing will be important. Terraform, encrypted report delivery, scheduling and monitoring remain future work.
+Phase 11 — Terraform infrastructure development, following Phase 10 feature branch review and merge. Prepare a reproducible deployment package, a dedicated execution role, a private encrypted report bucket, Lambda configuration and CloudWatch log retention. Keep the schedule disabled or undeployed until manual live validation. The Phase 9 S3 collector took approximately 42 seconds, so Lambda timeout and performance testing will be important. Live deployment, retry hardening, retention, scheduling and monitoring remain future work.
 
 **Last updated:** December 23, 2026.
 

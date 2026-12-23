@@ -38,6 +38,20 @@ REPORT_DIRECTORY = os.getenv("REPORT_DIRECTORY", "reports")
 REPORT_SCHEMA_VERSION = "1.1"
 
 REPORT_BUCKET = os.getenv("REPORT_BUCKET", "")
+
+# ---------------------------------------------------------
+# AWS LAMBDA AND S3 REPORT PUBLICATION
+# ---------------------------------------------------------
+
+REPORT_PREFIX = os.getenv(
+    "REPORT_PREFIX",
+    "inventory",
+).strip("/")
+
+LAMBDA_REPORT_DIRECTORY = os.getenv(
+    "LAMBDA_REPORT_DIRECTORY",
+    "/tmp/blackarrow-reports",
+)
 # Illustrative EBS storage pricing for us-east-1
 # Estimated USD per GB per month
 
