@@ -15,7 +15,7 @@
 
 This project in the Black Arrow cloud engineering portfolio establishes a repeatable AWS resource inventory and FinOps analysis platform. It demonstrates Python automation, AWS API integration, resource governance, security assessment and cost visibility, with a planned transition to scheduled serverless execution and infrastructure as code.
 
-> **Project status (December 13, 2026):** Phases 1–7 are complete. Phase 8 reporting is implemented and live report generation has passed user-reported validation; simulated reporting validation remains to be confirmed. Multi-region orchestration and serverless deployment are planned. This is a personal lab, not a production-certified environment.
+> **Project status (December 23, 2026):** Phases 1–9 have passed local implementation and validation, including 54 automated tests and a live three-region AWS inventory with 11 reports. Phase 9 repository publication remains pending. Phase 10 (Lambda integration) is next. This is a personal lab, not a production-certified environment.
 
 ## Objectives
 
@@ -23,10 +23,10 @@ This project in the Black Arrow cloud engineering portfolio establishes a repeat
 - Identify stopped EC2 instances and unattached EBS volumes for review.
 - Evaluate encryption and required resource tags.
 - Estimate recurring EBS storage charges using configurable regional rates.
-- Extend regional EC2, EBS and RDS discovery to multiple AWS regions; retain account-wide S3 discovery.
+- Discover EC2, EBS and RDS across selected AWS regions and collect account-wide S3 inventory once per run.
 - Generate structured JSON and CSV reports.
 - Deploy scheduled inventory automation using Lambda, EventBridge and Terraform.
-- Implement automated tests and GitHub Actions validation.
+- Maintain automated tests and extend validation to GitHub Actions.
 
 ## Architecture
 
@@ -34,23 +34,25 @@ This project in the Black Arrow cloud engineering portfolio establishes a repeat
 
 ```mermaid
 flowchart TD
-    A[Local Python Inventory Engine] --> B[Boto3 AWS Session]
-    B --> C[EC2 Collector]
-    B --> D[EBS Collector]
-    B --> E[RDS Collector]
-    B --> F[S3 Collector]
-    C --> G[Combined Resource Inventory]
-    D --> G
-    E --> G
+    A[Local Python Inventory Engine] --> B[Boto3 Session and STS identity]
+    B --> O[Inventory orchestrator]
+    O --> D[Enabled-region discovery and filtering]
+    D --> C[EC2, EBS and RDS per selected region]
+    O --> F[Account-wide S3 collector - once per run]
+    C --> G[Consolidated resource inventory]
     F --> G
-    G --> H[Centralized Governance and FinOps Analysis]
-    H --> I[Console Summary]
-    H --> J[Reporting Engine]
-    J --> K[Three JSON Reports]
-    J --> M[Four CSV Reports]
+    C --> V[Scan status and coverage]
+    F --> V
+    G --> H[Centralized governance and FinOps analysis]
+    V --> H
+    H --> R[Regional analysis and reconciliation]
+    R --> I[Console summary and exit status]
+    R --> J[Reporting engine - schema v1.1]
+    J --> K[Five JSON reports]
+    J --> M[Six CSV reports]
 ```
 
-The application uses the active AWS credential chain and a configurable region, defaulting to `us-east-1`. Collectors perform read-only discovery and return resource metadata and findings. No automated remediation is performed.
+The application uses the active AWS credential chain and a configurable primary region, defaulting to `us-east-1`. Regional collectors execute in each selected region, while S3 general-purpose bucket discovery runs once per account. Scan coverage distinguishes successful empty scans, partial failures and complete failures. Collectors perform read-only discovery; no automated remediation is performed.
 
 ### AWS — target serverless architecture (planned)
 
@@ -88,14 +90,14 @@ flowchart TD
 | Code quality | Ruff | Implemented |
 | Centralized FinOps analysis | Python analysis engine | Implemented |
 | Structured reporting | JSON and CSV files | Implemented |
-| Multi-region discovery | Boto3 regional sessions | Planned |
+| Multi-region discovery | Boto3 regional clients and region filtering | Implemented; live validated |
 | Serverless execution | AWS Lambda | Planned |
 | Scheduled automation | Amazon EventBridge | Planned |
 | Report storage | Amazon S3 | Planned |
 | Infrastructure as code | Terraform | Planned |
 | Identity and access | AWS IAM execution role | Planned |
 | Monitoring | Amazon CloudWatch | Planned |
-| Automated testing | Pytest and Moto | Planned |
+| Automated testing | Python unittest and simulated reporting validation | 54 discovered tests passed; further coverage planned |
 | CI/CD automation | GitHub Actions | Planned |
 | Version control | Git and GitHub | Implemented |
 
@@ -108,7 +110,18 @@ flowchart TD
 | RDS | Engine, version, class, Multi-AZ, encryption, public access, backup retention | Implemented |
 | S3 | Bucket metadata, encryption, public access, versioning and tags | Implemented |
 
-Primary region: `us-east-1`. Multi-region inventory is planned. The current configuration reads `AWS_DEFAULT_REGION` when set.
+The default mode scans the primary region only. Multi-region mode discovers account-enabled regions, then applies optional inclusion and exclusion lists. Exclusions take precedence. An unavailable requested region or empty selection raises a configuration error. S3 discovery remains account-wide in either mode.
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `AWS_DEFAULT_REGION` | `us-east-1` | Primary region for authentication and discovery |
+| `MULTI_REGION_ENABLED` | `false` | Enable dynamic multi-region scanning |
+| `AWS_INCLUDED_REGIONS` | Empty | Comma-separated allowlist; empty means all enabled regions in multi-region mode |
+| `AWS_EXCLUDED_REGIONS` | Empty | Comma-separated exclusion list |
+| `REPORT_DIRECTORY` | `reports` | Local report output directory |
+| `REPORT_BUCKET` | Empty | Reserved for future serverless report storage |
+
+Configuration is loaded at Python startup. Set environment variables before launching the application.
 
 Required tags: `Name`, `Environment`, `Owner`, `CostCenter`. Missing or blank values are reported as noncompliant.
 
@@ -125,6 +138,7 @@ blackarrow-inventory-project/
 │   ├── __init__.py
 │   ├── config.py
 │   ├── main.py
+│   ├── inventory.py
 │   ├── lambda_handler.py   # Planned
 │   ├── collectors/
 │   │   ├── __init__.py
@@ -135,19 +149,27 @@ blackarrow-inventory-project/
 │   ├── analysis/
 │   │   ├── __init__.py
 │   │   ├── rules.py
-│   │   └── engine.py
+│   │   ├── engine.py
+│   │   ├── integration.py
+│   │   └── regional.py
 │   └── utils/
 │       ├── __init__.py
 │       ├── tagging.py
 │       ├── pricing.py
+│       ├── regions.py
 │       └── reporting.py
 ├── terraform/
 │   ├── modules/
 │   └── environments/dev/
 ├── tests/
-├── reports/                # Generated reports; excluded from Git
+├── reports/                # Generated reports ignored; .gitkeep retained
+│   └── .gitkeep
 ├── scripts/
-│   └── test_reporting.py   # Simulated validation
+│   ├── test_inventory.py
+│   ├── test_main.py
+│   ├── test_regional.py
+│   ├── test_reporting.py   # Simulated validation
+│   └── test_reporting_v11.py
 ├── diagrams/
 ├── docs/
 ├── requirements.txt
@@ -158,7 +180,7 @@ blackarrow-inventory-project/
 
 ## Prerequisites
 
-- AWS lab account and credentials authorized for read-only EC2, EBS, RDS and S3 discovery.
+- Authorized AWS lab account and credentials for read-only EC2, EBS, RDS and S3 discovery, including `ec2:DescribeRegions` for multi-region mode.
 - Python 3.13, AWS CLI v2, Git and PowerShell.
 - Visual Studio Code or another Python editor.
 - Terraform CLI and GitHub Actions access for future deployment phases.
@@ -186,7 +208,7 @@ Configure AWS authentication using your approved credential method before runnin
 python -m src.main
 ```
 
-The application prints inventory and governance summaries for EC2, EBS, RDS and S3 and generates seven local CSV and JSON reports.
+The application prints inventory and governance summaries for EC2, EBS, RDS and S3 and generates 11 local CSV and JSON reports when at least one collector succeeds and reporting completes.
 
 ### 3. Validate discovery
 
@@ -200,9 +222,28 @@ python -m ruff format --check src
 
 Compare resource counts and findings against the AWS CLI. An empty inventory is valid when no resources exist in the selected region.
 
-### 4. Extend multi-region inventory (planned)
+### 4. Execute multi-region inventory
 
-Discover enabled AWS regions, isolate regional failures and collect account-wide S3 inventory only once. Preserve explicit error handling so failed discovery is not mistaken for an empty inventory.
+```powershell
+$env:AWS_DEFAULT_REGION = "us-east-1"
+$env:MULTI_REGION_ENABLED = "true"
+$env:AWS_INCLUDED_REGIONS = "us-east-1,us-east-2,us-west-2"
+$env:AWS_EXCLUDED_REGIONS = ""
+$env:REPORT_DIRECTORY = "reports"
+aws ec2 describe-regions --all-regions --query "Regions[?OptInStatus=='opt-in-not-required' || OptInStatus=='opted-in'].RegionName" --output table
+python -m src.main
+$LASTEXITCODE
+```
+
+This example selects three regional scopes, for nine regional collector executions plus one account-wide S3 execution. Review coverage before interpreting the findings. S3 resources may appear in regions outside the selected regional scope; those regions are marked `NOT_SCANNED` for regional collectors.
+
+| Exit code | Meaning |
+|---:|---|
+| 0 | Successful scan and report generation |
+| 1 | Partial inventory; reports describe successfully collected resources only |
+| 2 | Handled initialization, total collection, analysis or reporting failure |
+
+Unexpected programming errors may propagate separately. A successful empty scan is not a failure. Complete collection failure does not produce governance reports.
 
 ### 5. Deploy serverless infrastructure (planned)
 
@@ -213,7 +254,7 @@ Use Terraform to provision a Lambda function, least-privilege execution role, en
 ```mermaid
 flowchart LR
     A[Pull request] --> B[Ruff and syntax checks]
-    B --> C[pytest]
+    B --> C[Automated tests]
     C --> D[Terraform validation and plan]
     D --> E[Review and approval]
     E --> F[OIDC authentication and deployment]
@@ -224,7 +265,7 @@ Use short-lived OIDC credentials, reviewed deployment plans and scoped IAM permi
 
 ## RDS inventory and database governance
 
-The Amazon RDS inventory collector provides read-only discovery and configuration analysis of database instances across the configured AWS region.
+The Amazon RDS inventory collector provides read-only discovery and configuration analysis of database instances across the selected AWS regions.
 
 | Capability | Implementation |
 |---|---|
@@ -289,18 +330,36 @@ Estimates are storage-only and illustrative. No automated remediation is perform
 | `finops_opportunities.csv` | Estimated optimization opportunities |
 | `tag_compliance.csv` | Resource tagging assessment |
 | `executive_summary.json` | Versioned management summary |
+| `regional_analysis.json` | Regional governance and FinOps analysis |
+| `regional_summary.csv` | Regional metrics and coverage summary |
+| `scan_coverage.json` | Collector execution status and coverage |
+| `scan_coverage.csv` | Spreadsheet-compatible collector execution details |
 
-Reports are written to timestamped UTC directories under `reports/` by default. CSV output includes formula injection mitigation. Generated reports must remain excluded from Git because they can contain sensitive infrastructure metadata.
+All 11 reports use reporting schema v1.1 metadata as implemented. Reports are written to timestamped UTC directories under `reports/` by default. Local publication uses staging and cleanup to avoid publishing incomplete report sets. CSV output includes formula injection mitigation. Generated reports must remain excluded from Git because they can contain sensitive infrastructure metadata.
 
 ## Testing and validation
 
 ```powershell
 python -m compileall src scripts
 python -m ruff check src scripts
+python -m ruff format --check src scripts
 python -m scripts.test_reporting
+python -m unittest discover -s scripts -p "test_*.py" -v
 ```
 
-The simulated reporting test uses two synthetic resources and a temporary directory, without AWS credentials. Expected results: seven reports, three findings, 50% tag compliance, 100% assessment coverage, $8 monthly and $96 annual potential savings. These are synthetic values, not actual billing data. Simulated validation is pending confirmation; live application and report generation have passed user-reported validation. Full pytest and mocked AWS API testing remain planned.
+The standalone simulated reporting test passed with two synthetic resources, 11 reports, three findings, 50% tag compliance, 100% assessment coverage, $8 monthly and $96 annual potential savings. These values are synthetic, not actual billing data.
+
+On December 23, 2026, local test discovery reported 54 passing tests:
+
+| Test suite | Passed |
+|---|---:|
+| Inventory orchestration | 14/14 |
+| Main application | 7/7 |
+| Regional analysis | 16/16 |
+| Enhanced reporting v1.1 | 17/17 |
+| **Total** | **54/54** |
+
+Compilation, Ruff linting and formatting (25 files) also passed. Tests cover simulated access denial, throttling, endpoint failures, partial and empty scans, regional reconciliation, formula injection mitigation and report publication cleanup. Additional collector-level API tests and CI/CD integration remain planned.
 
 ## Security baseline
 
@@ -324,6 +383,7 @@ The inventory application requires read-only AWS API permissions to discover res
 |---|---|
 | `ec2:DescribeInstances` | Discover EC2 instances and configuration |
 | `ec2:DescribeVolumes` | Discover EBS volumes and storage configuration |
+| `ec2:DescribeRegions` | Discover account-enabled AWS regions in multi-region mode |
 
 ### Amazon RDS
 
@@ -374,8 +434,8 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] Paginated AWS resource discovery implemented.
 - [x] Combined resource inventory generated.
 - [x] Resource discovery compared against AWS CLI results.
-- [ ] Multi-region resource discovery validated.
-- [ ] Account-wide S3 discovery executed without regional duplication.
+- [x] Multi-region resource discovery validated.
+- [x] Account-wide S3 discovery executed without regional duplication.
 
 ### Security and governance
 
@@ -416,6 +476,8 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] JSON report generation implemented.
 - [x] CSV report generation implemented.
 - [x] Executive summary reporting implemented.
+- [x] Regional analysis and scan coverage reports implemented.
+- [x] All 11 reports generated and validated locally.
 - [ ] AWS Lambda handler implemented.
 - [ ] Terraform infrastructure deployed.
 - [ ] Encrypted S3 report storage configured.
@@ -426,9 +488,9 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 
 - [x] Python compilation validation completed.
 - [x] Ruff code quality validation completed.
-- [ ] Simulated reporting validation confirmed.
-- [ ] Automated unit tests implemented.
-- [ ] Mocked AWS API tests implemented.
+- [x] Simulated reporting validation confirmed.
+- [x] Automated unit tests implemented.
+- [ ] Expand mocked AWS API tests at the individual collector level.
 - [ ] GitHub Actions validation pipeline implemented.
 - [ ] End-to-end serverless execution validated.
 - [ ] Final architecture documentation completed.
@@ -436,7 +498,7 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 
 ## Cost management
 
-The current local collector does not provision AWS infrastructure. Existing resources continue to incur their normal charges. EBS estimates use configurable illustrative `us-east-1` storage rates, not live billing data.
+The current local collector does not provision AWS infrastructure. Existing resources continue to incur their normal charges; API requests may also incur charges where applicable. EBS estimates use configurable illustrative `us-east-1` storage rates, not live billing data. Other regions and unconfigured volume types are reported as unpriced. The example rates below are illustrative; verify active rates in `src/config.py` before relying on estimates.
 
 | Example volume type | Assumed USD per GB-month |
 |---|---:|
@@ -466,13 +528,13 @@ After serverless deployment is implemented, disable the schedule and review a Te
 - [x] Phase 5 — RDS inventory collector
 - [x] Phase 6 — S3 inventory collector
 - [x] Phase 7 — Centralized FinOps and tagging analysis
-- [ ] Phase 8 — CSV and JSON reporting
-- [ ] Phase 9 — Multi-region inventory
+- [x] Phase 8 — CSV and JSON reporting
+- [x] Phase 9 — Multi-region inventory
 - [ ] Phase 10 — AWS Lambda handler
 - [ ] Phase 11 — Terraform infrastructure
 - [ ] Phase 12 — AWS deployment
 - [ ] Phase 13 — EventBridge scheduled automation
-- [ ] Phase 14 — Automated unit testing
+- [ ] Phase 14 — Expand automated unit testing and collector-level coverage
 - [ ] Phase 15 — GitHub Actions CI/CD pipeline
 - [ ] Phase 16 — Deployment validation
 - [ ] Phase 17 — Final architecture documentation and portfolio evidence
@@ -481,22 +543,53 @@ Future enhancements: multi-account inventory, AWS Organizations integration, AWS
 
 ## Implementation progress
 
-Development milestone: **7 of 17 phases completed (41%)**, with Phase 8 implemented and awaiting final simulated validation. Target after Phase 8: **8 of 17 (47%)**. This measures development phases, not production readiness.
+Development milestone: **9 of 17 phases implemented and validated (52.9%, rounded to 53%)**. Phase 9 repository publication remains pending at the time of this update. This measures development phases, not production readiness.
 
-![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-41%25-FF1A1A?style=for-the-badge)
+![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-53%25-FF1A1A?style=for-the-badge)
 ![Collectors](https://img.shields.io/badge/Collectors-4%20of%204-success?style=for-the-badge)
+![Automated Tests](https://img.shields.io/badge/Tests-54%2F54-success?style=for-the-badge)
+![Scan Coverage](https://img.shields.io/badge/Scan%20Coverage-100%25-success?style=for-the-badge)
+![Reporting](https://img.shields.io/badge/Reports-11-blue?style=for-the-badge)
+![Schema](https://img.shields.io/badge/Schema-v1.1-blue?style=for-the-badge)
 ![Deployment](https://img.shields.io/badge/Deployment-Pending-yellow?style=for-the-badge)
+
+### Live multi-region validation — December 23, 2026
+
+The following aggregated results were observed in a local live AWS execution. No raw inventory files or AWS account identifiers are included here.
+
+| Validation metric | Observed result |
+|---|---:|
+| Enabled regions discovered | 17 |
+| Selected regional scan scope | 3 |
+| Collector executions | 10 |
+| Successful collector executions | 10 |
+| Scan execution coverage (selected scope) | 100% |
+| Resources discovered | 42 |
+| RDS instances | 1 |
+| S3 buckets | 41 |
+| Governance and FinOps findings | 155 |
+| Reports generated | 11 |
+| Automated tests passed | 54/54 |
+| Inventory orchestration duration | 51.079 seconds |
+| Application exit code | 0 |
+
+Account-wide S3 discovery returned resources outside the selected regional scope, and eight successful empty scans were distinguished from failures. The 100% scan execution coverage applies to the selected regional collectors and account-wide S3 execution, not every AWS service or enabled region. The live environment had no discovered EC2 instances or EBS volumes in the selected regions; nonempty EC2/EBS discovery is not established by this particular run. Findings are configuration review opportunities, not evidence of compromise. EBS-only estimates do not represent total AWS spending.
 
 | Component | Status |
 |---|---|
 | EC2, EBS, RDS and S3 collectors | Implemented |
-| Centralized governance and FinOps | Implemented |
-| Structured reporting | Implemented; final simulated validation pending |
-| Multi-region orchestration | Next phase |
+| Centralized governance and FinOps | Implemented and validated |
+| Structured reporting | 11 reports; simulated and live validation passed |
+| Multi-region orchestration | Live validated across three selected regions |
 | Lambda, Terraform and EventBridge | Planned |
-| Full unit testing and CI/CD | Planned |
+| Automated testing | 54 tests passed; further coverage planned |
+| GitHub Actions CI/CD | Planned |
 
-**Last updated:** December 13, 2026.
+### Next milestone
+
+Phase 10 — AWS Lambda integration. Reuse the inventory and analysis modules, adapt execution to the Lambda runtime, and validate the handler before provisioning infrastructure. The observed S3 collector duration was approximately 42 seconds, so Lambda timeout and performance testing will be important. Terraform, encrypted report delivery, scheduling and monitoring remain future work.
+
+**Last updated:** December 23, 2026.
 
 ## References
 

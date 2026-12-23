@@ -1,34 +1,71 @@
-# Python
+
+# ==================================================
+# BLACK ARROW CLOUD
+# AWS Resource Inventory & FinOps Automation
+# Repository Security Configuration
+# ==================================================
+
+# Python virtual environments
 .venv/
+venv/
+
+# Python generated files
 __pycache__/
 *.py[cod]
+
+# Testing, linting and code coverage
 .pytest_cache/
 .ruff_cache/
 .coverage
+.coverage.*
+htmlcov/
 
 # AWS credentials and secrets
 .aws/
+credentials
 .env
 .env.*
+!.env.example
+
+# Private keys and certificates
 *.pem
 *.key
+*.pfx
+*.p12
 
-# Terraform
+# Terraform working directories
 .terraform/
+
+# Terraform state
 *.tfstate
 *.tfstate.*
-*.tfvars
-*.tfplan
-crash.log
 
-# Generated reports
+# Terraform variables
+*.tfvars
+*.tfvars.json
+
+# Terraform execution plans
+*.tfplan
+
+# Terraform crash logs
+crash.log
+crash.*.log
+
+# Generated AWS inventory reports
 reports/*
 !reports/.gitkeep
+
+# Application logs
+*.log
 
 # Deployment artifacts
 build/
 dist/
 *.zip
 
-# IDE
+# IDE configuration
 .vscode/
+
+# Operating system files
+.DS_Store
+Thumbs.db

@@ -111,16 +111,24 @@ def validate_reports(report_results):
         "finops_opportunities.csv",
         "tag_compliance.csv",
         "executive_summary.json",
+        "regional_analysis.json",
+        "regional_summary.csv",
+        "scan_coverage.json",
+        "scan_coverage.csv",
     }
 
     report_directory = Path(report_results["report_directory"])
 
-    assert report_results["report_count"] == 7
+    assert report_results["report_count"] == 11
 
     actual_files = {file.name for file in report_directory.iterdir() if file.is_file()}
 
-    assert actual_files == expected_files
+    assert actual_files == expected_files, (
+        f"Missing reports: {expected_files - actual_files}; "
+        f"Unexpected reports: {actual_files - expected_files}"
+    )
 
+    # Validate report existence and file size.
     for filename in expected_files:
         report_file = report_directory / filename
 
@@ -139,15 +147,63 @@ def validate_reports(report_results):
 
     validate_analysis(governance)
 
+    assert governance["schema_version"] == "1.1"
+
     # Validate executive summary.
     with (report_directory / "executive_summary.json").open(encoding="utf-8") as file:
         summary = json.load(file)
 
+    assert summary["schema_version"] == "1.1"
+    assert summary["inventory_status"] == "UNKNOWN"
+    assert summary["all_collectors_succeeded"] is False
+
     assert summary["total_resources"] == 2
     assert summary["total_findings"] == 3
+
     assert summary["tag_compliance"]["compliance_percentage"] == 50.0
 
     assert summary["finops_summary"]["estimated_monthly_savings_usd"] == 8.0
+
+    assert summary["finops_summary"]["estimated_annual_savings_usd"] == 96.0
+
+    # Validate regional analysis.
+    with (report_directory / "regional_analysis.json").open(encoding="utf-8") as file:
+        regional = json.load(file)
+
+    assert regional["schema_version"] == "1.1"
+    assert regional["inventory_status"] == "UNKNOWN"
+
+    assert len(regional["regions"]) == 1
+
+    east_region = regional["regions"]["us-east-1"]
+
+    assert east_region["total_resources"] == 2
+
+    assert east_region["resource_counts"] == {
+        "EC2": 1,
+        "EBS": 1,
+    }
+
+    assert east_region["governance"]["total_findings"] == 3
+
+    assert east_region["tag_compliance"]["compliance_percentage"] == 50.0
+
+    assert east_region["finops"]["estimated_monthly_ebs_storage_cost_usd"] == 8.0
+
+    assert east_region["finops"]["estimated_monthly_savings_usd"] == 8.0
+
+    assert east_region["finops"]["estimated_annual_savings_usd"] == 96.0
+
+    assert east_region["finops"]["pricing_coverage_percentage"] == 100.0
+
+    # Validate scan coverage metadata.
+    with (report_directory / "scan_coverage.json").open(encoding="utf-8") as file:
+        coverage = json.load(file)
+
+    assert coverage["schema_version"] == "1.1"
+    assert coverage["inventory_status"] == "UNKNOWN"
+    assert coverage["all_collectors_succeeded"] is False
+    assert coverage["inventory_scan"] == {}
 
     # Validate CSV report row counts.
     expected_csv_rows = {
@@ -155,6 +211,8 @@ def validate_reports(report_results):
         "prioritized_findings.csv": 3,
         "finops_opportunities.csv": 1,
         "tag_compliance.csv": 2,
+        "regional_summary.csv": 1,
+        "scan_coverage.csv": 0,
     }
 
     for filename, expected_count in expected_csv_rows.items():
@@ -162,11 +220,35 @@ def validate_reports(report_results):
             encoding="utf-8-sig",
             newline="",
         ) as file:
-            rows = list(csv.DictReader(file))
+            reader = csv.DictReader(file)
+            fieldnames = reader.fieldnames or []
+            rows = list(reader)
 
         assert len(rows) == expected_count, (
             f"{filename}: expected {expected_count} rows, received {len(rows)}"
         )
+
+        # Validate schema metadata columns.
+        assert "schema_version" in fieldnames
+        assert "inventory_status" in fieldnames
+        assert "all_collectors_succeeded" in fieldnames
+
+        # Validate metadata for populated CSV reports.
+        for row in rows:
+            assert row["schema_version"] == "1.1"
+            assert row["inventory_status"] == "UNKNOWN"
+            assert row["all_collectors_succeeded"] == "False"
+
+    # Validate published report paths.
+    assert len(report_results["files"]) == 11
+
+    for filename in report_results["files"]:
+        assert Path(filename).is_file()
+
+    # Validate staging directory cleanup.
+    staging_directories = list(report_directory.parent.glob(".staging-*"))
+
+    assert staging_directories == []
 
 
 def main():

@@ -4,11 +4,38 @@ PROJECT_NAME = "blackarrow-inventory-project"
 
 AWS_REGION = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
 
+
+# ---------------------------------------------------------
+# MULTI-REGION INVENTORY CONFIGURATION
+# ---------------------------------------------------------
+
+MULTI_REGION_ENABLED = (
+    os.getenv("MULTI_REGION_ENABLED", "false").strip().lower() == "true"
+)
+
+AWS_INCLUDED_REGIONS = [
+    region.strip()
+    for region in os.getenv("AWS_INCLUDED_REGIONS", "").split(",")
+    if region.strip()
+]
+
+AWS_EXCLUDED_REGIONS = [
+    region.strip()
+    for region in os.getenv("AWS_EXCLUDED_REGIONS", "").split(",")
+    if region.strip()
+]
+
+AWS_ENABLED_REGION_STATUSES = (
+    "opt-in-not-required",
+    "opted-in",
+)
+
+
 REQUIRED_TAGS = ["Name", "Environment", "Owner", "CostCenter"]
 
 # Report generation configuration
 REPORT_DIRECTORY = os.getenv("REPORT_DIRECTORY", "reports")
-REPORT_SCHEMA_VERSION = "1.0"
+REPORT_SCHEMA_VERSION = "1.1"
 
 REPORT_BUCKET = os.getenv("REPORT_BUCKET", "")
 # Illustrative EBS storage pricing for us-east-1

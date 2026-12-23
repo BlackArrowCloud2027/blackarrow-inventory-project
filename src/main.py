@@ -1,14 +1,12 @@
-import json
 import logging
+import sys
 
-import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 
 from src.analysis.engine import analyze_inventory
-from src.collectors.ebs import collect_ebs_volumes
-from src.collectors.ec2 import collect_ec2_instances
-from src.collectors.rds import collect_rds_instances
-from src.collectors.s3 import collect_s3_buckets
-from src.config import AWS_REGION, PROJECT_NAME
+from src.analysis.integration import attach_regional_analysis
+from src.config import PROJECT_NAME
+from src.inventory import run_inventory
 from src.utils.reporting import generate_reports
 
 logging.basicConfig(
@@ -18,405 +16,437 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+EXIT_SUCCESS = 0
+EXIT_PARTIAL = 1
+EXIT_FAILURE = 2
 
-def main():
-    session = boto3.Session(region_name=AWS_REGION)
-    sts = session.client("sts")
-    identity = sts.get_caller_identity()
 
-    logger.info("Starting project: %s", PROJECT_NAME)
-    logger.info("AWS account: %s", identity["Account"])
-    logger.info("Scanning region: %s", AWS_REGION)
+def print_section(title):
+    """Print a formatted console section."""
 
-    # ---------------------------------------------------------
-    # AWS RESOURCE COLLECTION
-    # ---------------------------------------------------------
+    print()
+    print("=" * 70)
+    print(title)
+    print("=" * 70)
 
-    ec2_inventory = collect_ec2_instances(session, AWS_REGION)
-    ebs_inventory = collect_ebs_volumes(session, AWS_REGION)
-    rds_inventory = collect_rds_instances(session, AWS_REGION)
-    s3_inventory = collect_s3_buckets(session, AWS_REGION)
 
-    inventory = ec2_inventory + ebs_inventory + rds_inventory + s3_inventory
+def format_percentage(value):
+    """Format percentage values safely."""
 
-    # ---------------------------------------------------------
-    # CENTRALIZED ANALYSIS
-    # ---------------------------------------------------------
+    if value is None:
+        return "N/A"
 
-    logger.info("Starting centralized inventory analysis")
+    return f"{value:.2f}%"
 
-    analysis = analyze_inventory(inventory)
 
-    logger.info(
-        "Analysis completed: %s resources, %s findings",
-        analysis["total_resources"],
-        analysis["total_findings"],
-    )
+def format_currency(value):
+    """Format currency values safely."""
 
-    # ---------------------------------------------------------
-    # REPORT GENERATION
-    # ---------------------------------------------------------
+    if value is None:
+        return "N/A"
 
-    logger.info("Generating inventory and governance reports")
+    return f"${value:,.2f}"
 
-    report_results = generate_reports(inventory, analysis)
 
-    logger.info(
-        "Successfully generated %s reports",
-        report_results["report_count"],
-    )
+def print_scan_summary(result):
+    """Display inventory execution statistics."""
 
-    # ---------------------------------------------------------
-    # EC2 METRICS
-    # ---------------------------------------------------------
+    summary = result["scan_summary"]
 
-    stopped_instances = sum(
-        1 for resource in ec2_inventory if resource["state"] == "stopped"
-    )
+    print_section("INVENTORY EXECUTION SUMMARY")
 
-    # ---------------------------------------------------------
-    # EBS METRICS
-    # ---------------------------------------------------------
+    print(f"Project: {result['project_name']}")
+    print(f"AWS account: {result['account_id']}")
+    print(f"Primary region: {result['primary_region']}")
+    print(f"Selected regions: {result['selected_region_count']}")
+    print("Region scope: " + ", ".join(result["selected_regions"]))
+    print(f"Started at: {result['started_at']}")
+    print(f"Completed at: {result['completed_at']}")
+    print(f"Duration: {result['duration_seconds']:.3f} seconds")
 
-    unattached_volumes = [
-        resource
-        for resource in ebs_inventory
-        if resource["state"] == "available" and resource["attachment_count"] == 0
-    ]
+    print(f"Overall status: {summary['overall_status']}")
+    print(f"Total scans: {summary['total_scans']}")
+    print(f"Successful scans: {summary['successful_scans']}")
+    print(f"Failed scans: {summary['failed_scans']}")
 
-    unencrypted_volumes = sum(
-        1 for resource in ebs_inventory if not resource["encrypted"]
-    )
+    print("Scan coverage: " + format_percentage(summary["scan_success_percentage"]))
 
-    total_storage = sum(resource["size_gb"] for resource in ebs_inventory)
+    print(f"Resources collected: {result['total_resources']}")
 
-    total_storage_cost = sum(
-        resource["estimated_monthly_storage_cost_usd"]
-        for resource in ebs_inventory
-        if resource["estimated_monthly_storage_cost_usd"] is not None
-    )
 
-    unattached_storage_cost = sum(
-        resource["estimated_monthly_storage_cost_usd"]
-        for resource in unattached_volumes
-        if resource["estimated_monthly_storage_cost_usd"] is not None
-    )
+def print_scan_coverage(result):
+    """Display regional and service-level scan coverage."""
 
-    unpriced_volumes = sum(
-        1
-        for resource in ebs_inventory
-        if resource["estimated_monthly_storage_cost_usd"] is None
-    )
+    coverage = result["scan_coverage"]
 
-    # ---------------------------------------------------------
-    # TAGGING METRICS
-    # ---------------------------------------------------------
+    print_section("REGIONAL SCAN COVERAGE")
 
-    noncompliant_resources = sum(
-        1 for resource in inventory if resource["tag_compliant"] is False
-    )
+    for region, summary in coverage["regional_coverage"].items():
+        percentage = format_percentage(summary["scan_success_percentage"])
 
-    unknown_tag_compliance = sum(
-        1 for resource in inventory if resource["tag_compliant"] is None
-    )
-
-    # ---------------------------------------------------------
-    # RDS METRICS
-    # ---------------------------------------------------------
-
-    stopped_databases = sum(
-        1 for resource in rds_inventory if resource["state"] == "stopped"
-    )
-
-    unencrypted_databases = sum(
-        1 for resource in rds_inventory if resource["encrypted"] is False
-    )
-
-    public_databases = sum(
-        1 for resource in rds_inventory if resource["publicly_accessible"] is True
-    )
-
-    single_az_databases = sum(
-        1
-        for resource in rds_inventory
-        if not resource["cluster_managed"] and resource["multi_az"] is False
-    )
-
-    unprotected_databases = sum(
-        1
-        for resource in rds_inventory
-        if not resource["cluster_managed"] and resource["deletion_protection"] is False
-    )
-
-    cluster_managed_databases = sum(
-        1 for resource in rds_inventory if resource["cluster_managed"]
-    )
-
-    # ---------------------------------------------------------
-    # S3 METRICS
-    # ---------------------------------------------------------
-
-    incomplete_public_access_block = sum(
-        1 for resource in s3_inventory if resource["public_access_blocked"] is False
-    )
-
-    public_bucket_policies = sum(
-        1 for resource in s3_inventory if resource["public_policy"] is True
-    )
-
-    unversioned_buckets = sum(
-        1
-        for resource in s3_inventory
-        if resource["versioning"] is not None and resource["versioning"] != "Enabled"
-    )
-
-    buckets_without_lifecycle = sum(
-        1 for resource in s3_inventory if resource["enabled_lifecycle_rule_count"] == 0
-    )
-
-    buckets_without_logging = sum(
-        1 for resource in s3_inventory if resource["logging_enabled"] is False
-    )
-
-    kms_encrypted_buckets = sum(
-        1
-        for resource in s3_inventory
-        if any(
-            encryption_type in ("aws:kms", "aws:kms:dsse")
-            for encryption_type in resource["encryption_types"]
+        print(
+            f"{region:<20} "
+            f"{summary['overall_status']:<10} "
+            f"{summary['successful_scans']}/"
+            f"{summary['total_scans']} scans "
+            f"({percentage})"
         )
-    )
 
-    buckets_with_incomplete_checks = sum(
-        1
-        for resource in s3_inventory
-        if "access_denied" in resource["configuration_checks"].values()
-    )
+    print_section("SERVICE-LEVEL SCAN COVERAGE")
 
-    # ---------------------------------------------------------
-    # RAW RESOURCE INVENTORY
-    # ---------------------------------------------------------
+    for service, summary in coverage["service_coverage"].items():
+        percentage = format_percentage(summary["scan_success_percentage"])
 
-    print("\nAWS RESOURCE INVENTORY")
-    print("=" * 70)
-    print(json.dumps(inventory, indent=4))
+        print(
+            f"{service:<20} "
+            f"{summary['overall_status']:<10} "
+            f"{summary['successful_scans']}/"
+            f"{summary['total_scans']} scans "
+            f"({percentage})"
+        )
 
-    # ---------------------------------------------------------
-    # INVENTORY SUMMARY
-    # ---------------------------------------------------------
+    print_section("FAILED COLLECTOR EXECUTIONS")
 
-    print("\nINVENTORY SUMMARY")
-    print("=" * 70)
+    failed_scans = coverage["failed_scan_details"]
 
-    print(f"Total resources: {len(inventory)}")
-    print(f"Total EC2 instances: {len(ec2_inventory)}")
-    print(f"Total EBS volumes: {len(ebs_inventory)}")
-    print(f"Total RDS instances: {len(rds_inventory)}")
-    print(f"Total S3 buckets: {len(s3_inventory)}")
-    print(f"Noncompliant resources: {noncompliant_resources}")
-    print(f"Unknown tag compliance: {unknown_tag_compliance}")
+    if not failed_scans:
+        print("No collector execution failures.")
 
-    # ---------------------------------------------------------
-    # EC2 SUMMARY
-    # ---------------------------------------------------------
+    for failure in failed_scans:
+        error = failure["error"] or {}
 
-    print("\nEC2 INVENTORY SUMMARY")
-    print("=" * 70)
+        print(
+            f"Service: {failure['service']} | "
+            f"Region: {failure['region']} | "
+            f"Scope: {failure['scope']} | "
+            f"Error: {error.get('error_code', 'Unknown')}"
+        )
 
-    print(f"Total EC2 instances: {len(ec2_inventory)}")
-    print(f"Stopped EC2 instances: {stopped_instances}")
+    print_section("SUCCESSFUL EMPTY SCANS")
 
-    # ---------------------------------------------------------
-    # EBS SUMMARY
-    # ---------------------------------------------------------
+    empty_scans = coverage["successful_empty_scans"]
 
-    print("\nEBS INVENTORY SUMMARY")
-    print("=" * 70)
+    if not empty_scans:
+        print("No successful empty scans.")
 
-    print(f"Total EBS volumes: {len(ebs_inventory)}")
-    print(f"Unattached EBS volumes: {len(unattached_volumes)}")
-    print(f"Unencrypted EBS volumes: {unencrypted_volumes}")
-    print(f"Total EBS storage: {total_storage} GB")
+    for scan in empty_scans:
+        print(
+            f"Service: {scan['service']} | "
+            f"Region: {scan['region']} | "
+            f"Scope: {scan['scope']}"
+        )
 
-    # ---------------------------------------------------------
-    # RDS SUMMARY
-    # ---------------------------------------------------------
 
-    print("\nRDS INVENTORY SUMMARY")
-    print("=" * 70)
+def print_resource_distribution(result):
+    """Display discovered resource distribution."""
 
-    print(f"Total RDS instances: {len(rds_inventory)}")
-    print(f"Stopped databases: {stopped_databases}")
-    print(f"Unencrypted databases: {unencrypted_databases}")
-    print(f"Publicly accessible databases: {public_databases}")
-    print(f"Single-AZ standalone databases: {single_az_databases}")
-    print(f"Databases without deletion protection: {unprotected_databases}")
-    print(f"Cluster-managed databases: {cluster_managed_databases}")
+    distribution = result["resource_distribution"]
 
-    # ---------------------------------------------------------
-    # S3 SUMMARY
-    # ---------------------------------------------------------
+    print_section("RESOURCES BY AWS SERVICE")
 
-    print("\nS3 INVENTORY SUMMARY")
-    print("=" * 70)
+    for service, count in distribution["resources_by_service"].items():
+        print(f"{service:<20} {count:>8}")
 
-    print(f"Total S3 buckets: {len(s3_inventory)}")
-    print(f"Incomplete public access block: {incomplete_public_access_block}")
-    print(f"Public bucket policies: {public_bucket_policies}")
-    print(f"Buckets without versioning: {unversioned_buckets}")
-    print(f"Buckets without lifecycle rules: {buckets_without_lifecycle}")
-    print(f"Buckets without access logging: {buckets_without_logging}")
-    print(f"KMS-encrypted buckets: {kms_encrypted_buckets}")
-    print(f"Buckets with incomplete checks: {buckets_with_incomplete_checks}")
+    print_section("RESOURCES BY AWS REGION")
 
-    # ---------------------------------------------------------
-    # EBS STORAGE COST SUMMARY
-    # ---------------------------------------------------------
+    for region, count in distribution["resources_by_region"].items():
+        print(f"{region:<20} {count:>8}")
 
-    print("\nEBS STORAGE COST SUMMARY")
-    print("=" * 70)
-
-    print(f"Estimated monthly EBS storage cost: ${total_storage_cost:,.2f}")
-    print(f"Estimated unattached storage cost: ${unattached_storage_cost:,.2f}")
+    print()
     print(
-        f"Estimated annual unattached storage cost: "
-        f"${unattached_storage_cost * 12:,.2f}"
+        "S3 discovery is account-wide and may include "
+        "buckets outside the selected regional scan scope."
     )
-    print(f"Volumes without pricing estimates: {unpriced_volumes}")
 
-    if unpriced_volumes:
-        print("WARNING: Cost estimates exclude unpriced volumes.")
 
-    # ---------------------------------------------------------
-    # CENTRALIZED GOVERNANCE ANALYSIS
-    # ---------------------------------------------------------
+def print_governance_summary(analysis):
+    """Display centralized governance analysis."""
 
-    print("\nBLACK ARROW CLOUD - CENTRALIZED GOVERNANCE ANALYSIS")
-    print("=" * 70)
+    print_section("GOVERNANCE AND SECURITY ANALYSIS")
 
-    print(f"Total resources: {analysis['total_resources']}")
+    print(f"Total resources analyzed: {analysis['total_resources']}")
+
     print(f"Total findings: {analysis['total_findings']}")
 
-    print("\nRESOURCE DISTRIBUTION")
-    print("-" * 70)
-
-    for resource_type, count in analysis["resource_counts"].items():
-        print(f"{resource_type}: {count}")
-
-    print("\nFINDINGS BY SEVERITY")
-    print("-" * 70)
+    print()
+    print("Findings by severity:")
 
     for severity, count in analysis["severity_counts"].items():
-        print(f"{severity}: {count}")
+        print(f"{severity:<20} {count:>8}")
 
-    print("\nFINDINGS BY CATEGORY")
-    print("-" * 70)
+    print()
+    print("Findings by category:")
 
     for category, count in analysis["category_counts"].items():
-        print(f"{category}: {count}")
+        print(f"{category:<25} {count:>8}")
 
-    # ---------------------------------------------------------
-    # TAGGING COMPLIANCE ANALYSIS
-    # ---------------------------------------------------------
 
-    tag_compliance = analysis["tag_compliance"]
+def print_tag_compliance(analysis):
+    """Display tagging and assessment coverage."""
 
-    print("\nTAGGING COMPLIANCE")
-    print("-" * 70)
+    compliance = analysis["tag_compliance"]
 
-    print(f"Compliant resources: {tag_compliance['compliant_resources']}")
-    print(f"Noncompliant resources: {tag_compliance['noncompliant_resources']}")
-    print(f"Unknown resources: {tag_compliance['unknown_resources']}")
+    print_section("TAG COMPLIANCE SUMMARY")
 
-    compliance = tag_compliance["compliance_percentage"]
-    coverage = tag_compliance["assessment_coverage_percentage"]
+    print(f"Compliant resources: {compliance['compliant_resources']}")
 
-    if compliance is not None:
-        print(f"Compliance percentage: {compliance:.2f}%")
-    else:
-        print("Compliance percentage: N/A")
+    print(f"Noncompliant resources: {compliance['noncompliant_resources']}")
 
-    if coverage is not None:
-        print(f"Assessment coverage: {coverage:.2f}%")
-    else:
-        print("Assessment coverage: N/A")
+    print(f"Unknown compliance: {compliance['unknown_resources']}")
 
-    print("\nMISSING REQUIRED TAGS")
-    print("-" * 70)
+    print("Tag compliance: " + format_percentage(compliance["compliance_percentage"]))
 
-    for tag, count in tag_compliance["missing_tag_counts"].items():
-        print(f"{tag}: {count}")
+    print(
+        "Tag assessment coverage: "
+        + format_percentage(compliance["assessment_coverage_percentage"])
+    )
 
-    # ---------------------------------------------------------
-    # RESOURCE OWNERSHIP
-    # ---------------------------------------------------------
+    print()
+    print("Missing required tags:")
 
-    print("\nRESOURCE OWNERSHIP")
-    print("-" * 70)
+    for tag, count in compliance["missing_tag_counts"].items():
+        print(f"{tag:<20} {count:>8}")
+
+
+def print_ownership_summary(analysis):
+    """Display resource ownership and cost centers."""
+
+    print_section("RESOURCE OWNERSHIP")
 
     for owner, details in analysis["ownership"].items():
-        print(f"{owner}: {details['resource_count']} resources")
+        print(f"{owner:<30} {details['resource_count']:>8} resources")
 
-    print("\nCOST CENTER DISTRIBUTION")
-    print("-" * 70)
+    print_section("RESOURCE COST CENTERS")
 
     for cost_center, details in analysis["cost_centers"].items():
-        print(f"{cost_center}: {details['resource_count']} resources")
+        print(f"{cost_center:<30} {details['resource_count']:>8} resources")
 
-    # ---------------------------------------------------------
-    # FINOPS OPTIMIZATION ANALYSIS
-    # ---------------------------------------------------------
+
+def print_finops_summary(analysis):
+    """Display estimated FinOps costs and opportunities."""
 
     finops = analysis["finops"]
 
-    print("\nFINOPS COST OPTIMIZATION")
-    print("-" * 70)
+    print_section("FINOPS COST OPTIMIZATION")
 
-    storage_cost = finops["estimated_monthly_ebs_storage_cost_usd"]
-    monthly_savings = finops["estimated_monthly_savings_usd"]
-    annual_savings = finops["estimated_annual_savings_usd"]
+    print(
+        "Estimated monthly EBS storage cost: "
+        + format_currency(finops["estimated_monthly_ebs_storage_cost_usd"])
+    )
 
-    print(f"Estimated monthly EBS storage cost: ${storage_cost:,.2f}")
-    print(f"Estimated monthly savings: ${monthly_savings:,.2f}")
-    print(f"Estimated annual savings: ${annual_savings:,.2f}")
+    print(
+        "Estimated monthly savings: "
+        + format_currency(finops["estimated_monthly_savings_usd"])
+    )
+
+    print(
+        "Estimated annual savings: "
+        + format_currency(finops["estimated_annual_savings_usd"])
+    )
+
     print(f"Optimization opportunities: {finops['opportunity_count']}")
+
     print(f"Unpriced EBS volumes: {finops['unpriced_ebs_volumes']}")
+
     print(f"Unpriced opportunities: {finops['unpriced_opportunities']}")
+
+    print()
     print(f"Estimate scope: {finops['estimate_scope']}")
 
-    # ---------------------------------------------------------
-    # PRIORITIZED FINDINGS
-    # ---------------------------------------------------------
 
-    print("\nPRIORITIZED FINDINGS")
-    print("-" * 70)
+def print_prioritized_findings(analysis):
+    """Display prioritized governance findings."""
 
-    for finding in analysis["findings"]:
+    print_section("PRIORITIZED FINDINGS")
+
+    findings = analysis["findings"]
+
+    if not findings:
+        print("No findings identified in collected resources.")
+
+    for finding in findings:
         print(
             f"[{finding['severity']}] "
             f"{finding['finding_id']} | "
             f"{finding['resource_type']} | "
             f"{finding['resource_id']} | "
-            f"{finding['message']}"
+            f"{finding.get('region') or 'Unknown'}"
         )
 
-    # ---------------------------------------------------------
-    # GENERATED REPORTS
-    # ---------------------------------------------------------
+        print(f"  Finding: {finding['message']}")
+        print(f"  Recommendation: {finding['recommendation']}")
 
-    print("\nGENERATED REPORTS")
-    print("-" * 70)
+
+def print_regional_summary(analysis):
+    """Display regional governance and FinOps summaries."""
+
+    print_section("REGIONAL GOVERNANCE AND FINOPS")
+
+    regional = analysis["regional_analysis"]
+
+    if not regional:
+        print("No regional resource groups available.")
+
+    for region, details in regional.items():
+        governance = details["governance"]
+        tagging = details["tag_compliance"]
+        finops = details["finops"]
+
+        coverage = details.get("scan_coverage") or {}
+
+        print()
+        print(f"Region: {region}")
+
+        print(f"Regional scan status: {details['regional_scan_status']}")
+
+        print(
+            "Regional scan coverage: "
+            + format_percentage(coverage.get("scan_success_percentage"))
+        )
+
+        print(f"Resources collected: {details['total_resources']}")
+
+        print(f"Governance findings: {governance['total_findings']}")
+
+        print("Tag compliance: " + format_percentage(tagging["compliance_percentage"]))
+
+        print(
+            "Known monthly EBS storage cost: "
+            + format_currency(finops["estimated_monthly_ebs_storage_cost_usd"])
+        )
+
+        print(
+            "Known monthly savings: "
+            + format_currency(finops["estimated_monthly_savings_usd"])
+        )
+
+        print(
+            "Known annual savings: "
+            + format_currency(finops["estimated_annual_savings_usd"])
+        )
+
+        print(f"Unpriced EBS volumes: {finops['unpriced_ebs_volumes']}")
+
+        print(
+            "EBS pricing coverage: "
+            + format_percentage(finops["pricing_coverage_percentage"])
+        )
+
+    print()
+    print("Regional metrics describe collected resources and known pricing only.")
+
+
+def print_report_summary(report_results):
+    """Display generated inventory reports."""
+
+    print_section("GENERATED REPORTS")
 
     print(f"Report directory: {report_results['report_directory']}")
+
     print(f"Reports generated: {report_results['report_count']}")
 
-    for report_file in report_results["files"]:
-        print(f"  - {report_file}")
+    for file_path in report_results["files"]:
+        print(f"  - {file_path}")
 
-    print("\n" + "=" * 70)
-    print("BLACK ARROW CLOUD - INVENTORY SCAN COMPLETE")
-    print("=" * 70)
+
+def main():
+    """Execute the complete inventory application."""
+
+    logger.info("Starting project: %s", PROJECT_NAME)
+
+    try:
+        result = run_inventory()
+
+    except (ClientError, BotoCoreError, ValueError):
+        logger.exception("Inventory initialization or execution failed")
+
+        return EXIT_FAILURE
+
+    print_scan_summary(result)
+    print_scan_coverage(result)
+    print_resource_distribution(result)
+
+    scan_status = result["scan_summary"]["overall_status"]
+
+    if scan_status == "FAILED":
+        logger.error(
+            "All collector executions failed. Governance reports will not be generated."
+        )
+
+        return EXIT_FAILURE
+
+    if scan_status == "PARTIAL":
+        logger.warning(
+            "Inventory coverage is incomplete. "
+            "Analysis is limited to collected resources."
+        )
+
+    inventory = result["inventory"]
+
+    try:
+        logger.info("Starting centralized inventory analysis")
+
+        analysis = analyze_inventory(inventory)
+
+        analysis["inventory_scan"] = {
+            "account_id": result["account_id"],
+            "primary_region": result["primary_region"],
+            "selected_regions": result["selected_regions"],
+            "selected_region_count": result["selected_region_count"],
+            "started_at": result["started_at"],
+            "completed_at": result["completed_at"],
+            "duration_seconds": result["duration_seconds"],
+            "scan_summary": result["scan_summary"],
+            "scan_coverage": result["scan_coverage"],
+            "resource_distribution": result["resource_distribution"],
+            "scan_results": result["scan_results"],
+        }
+
+        attach_regional_analysis(
+            analysis,
+            inventory,
+        )
+
+        print_governance_summary(analysis)
+        print_tag_compliance(analysis)
+        print_ownership_summary(analysis)
+        print_finops_summary(analysis)
+        print_regional_summary(analysis)
+        print_prioritized_findings(analysis)
+
+        logger.info("Generating inventory and governance reports")
+
+        report_results = generate_reports(
+            inventory,
+            analysis,
+        )
+
+    except Exception:
+        logger.exception("Inventory analysis or report generation failed")
+
+        return EXIT_FAILURE
+
+    print_report_summary(report_results)
+
+    print_section("APPLICATION EXECUTION STATUS")
+
+    if scan_status == "PARTIAL":
+        print("Status: PARTIAL")
+        print("Reports contain successfully collected resources only.")
+        print(
+            "Review failed collector executions before "
+            "making governance or FinOps decisions."
+        )
+        print(f"Exit code: {EXIT_PARTIAL}")
+
+        return EXIT_PARTIAL
+
+    print("Status: SUCCESS")
+    print("Inventory application completed successfully.")
+    print(f"Exit code: {EXIT_SUCCESS}")
+
+    return EXIT_SUCCESS
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
