@@ -1,0 +1,37 @@
+# Copy to terraform.tfvars for local customization.
+# Never commit actual account-specific configuration.
+
+aws_region  = "us-east-1"
+project_name = "blackarrow-inventory"
+environment = "dev"
+
+owner       = "BlackArrowCloud"
+cost_center = "PersonalLab"
+
+lambda_memory_size            = 512
+lambda_timeout                = 300
+lambda_ephemeral_storage_size = 512
+
+multi_region_enabled = true
+
+included_regions = [
+  "us-east-1",
+  "us-east-2",
+  "us-west-2"
+]
+
+excluded_regions = []
+
+report_retention_days     = 90
+noncurrent_retention_days = 30
+multipart_cleanup_days    = 7
+
+log_retention_days = 30
+
+error_threshold    = 1
+throttle_threshold = 1
+
+alarm_actions = []
+
+# Supply expected_account_id through
+# TF_VAR_expected_account_id.

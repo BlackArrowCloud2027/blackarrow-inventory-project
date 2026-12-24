@@ -69,3 +69,8 @@ dist/
 # Operating system files
 .DS_Store
 Thumbs.db
+# Local Terraform backend configuration
+*.local.tfbackend
+
+# Standalone Terraform child module dependency locks
+terraform/modules/**/.terraform.lock.hcl
