@@ -258,12 +258,21 @@ Plan: 16 to add, 0 to change, 0 to destroy.
 
 ## Deployment Status
 
-- Bootstrap infrastructure: Deployed
-- Application infrastructure: Planned
-- Live Lambda execution: Pending
-- Live IAM permission validation: Pending
+- Bootstrap infrastructure: Deployed (6 resources)
+- Application infrastructure: Deployed (16 resources)
+- Live Lambda execution: SUCCESS
+- Security verification: 21/21 passed
+- IAM policy simulations: 4/4 passed
+- Live inventory coverage: 100%
+- S3 report publication: 11 reports and 1 manifest verified
+- CloudWatch operational verification: Passed
+- Post-deployment Terraform plan: No changes
 - EventBridge scheduling: Pending
 - GitHub Actions CI/CD: Pending
+
+See [Phase 12 Deployment Validation](../docs/phase12-deployment-validation.md)
+for detailed operational evidence and remaining limitations.
+
 
 ## Future Enhancements
 
