@@ -7,15 +7,15 @@
 ![AWS](https://img.shields.io/badge/AWS-Resource%20Inventory-FF9900?logo=amazonwebservices&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![Boto3](https://img.shields.io/badge/SDK-Boto3-FF9900)
-![Terraform](https://img.shields.io/badge/IaC-Terraform%20(plan%20validated)-844FBA?logo=terraform&logoColor=white)
+![Terraform](https://img.shields.io/badge/IaC-Terraform%20(deployed)-844FBA?logo=terraform&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions%20(planned)-2088FF?logo=githubactions&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-In%20Development-yellow)
 
 ## Overview
 
-This project in the Black Arrow cloud engineering portfolio establishes a repeatable AWS resource inventory and FinOps analysis platform. It demonstrates Python automation, AWS API integration, resource governance, security assessment and cost visibility, with a locally validated Lambda execution path and S3 report publisher. The modular Terraform infrastructure and Lambda deployment package are implemented and plan-validated; application deployment and scheduled execution remain pending.
+This project in the Black Arrow cloud engineering portfolio establishes a repeatable AWS resource inventory and FinOps analysis platform. It demonstrates Python automation, AWS API integration, resource governance, security assessment and cost visibility, with a deployed Lambda execution path and verified encrypted S3 report publication. The modular Terraform infrastructure is deployed and the initial live manual execution has passed security, publication and operational checks. Scheduled execution remains pending.
 
-> **Project status (December 23, 2026):** Phases 1–10 are complete, including the Phase 10 merge to `main`. Phase 11 Terraform infrastructure is implemented and plan-validated on `feature/terraform-infrastructure`; documentation, publication and merge are pending. The six remote-state bootstrap resources are deployed in the authorized lab account. The application plan contains 16 additions, zero updates and zero deletions. All 76 automated Python tests pass. Application infrastructure, live Lambda execution and live S3 report delivery remain pending. This is a personal lab, not a production-certified environment.
+> **Project status (December 25, 2026):** Phases 1–11 are complete. Phase 12 application deployment and live validation are complete; documentation and GitHub publication are the final checkpoint. Six bootstrap and 16 application resources are deployed in the authorized lab account. The first manual Lambda invocation completed all ten collector executions successfully, published 11 reports and one encrypted completion manifest, and passed CloudWatch operational checks. The saved post-deployment Terraform plan reports no changes. EventBridge scheduling and expanded testing remain pending. This is a personal lab, not a production-certified environment.
 
 ## Objectives
 
@@ -55,12 +55,12 @@ flowchart TD
 
 The application uses the active AWS credential chain and a configurable primary region, defaulting to `us-east-1`. Regional collectors execute in each selected region, while S3 general-purpose bucket discovery runs once per account. Scan coverage distinguishes successful empty scans, partial failures and complete failures. Collectors perform read-only discovery; no automated remediation is performed.
 
-### AWS — serverless application and plan-validated infrastructure
+### AWS — deployed serverless application
 
 ```mermaid
 flowchart TD
     S["EventBridge schedule (planned)"] -. invokes .-> L
-    subgraph APP["Lambda application — locally validated"]
+    subgraph APP["Lambda application — live validated"]
         L["src.lambda_handler.lambda_handler"] --> O[Inventory orchestrator]
         O --> C[EC2, EBS and RDS by region]
         O --> B[Account-wide S3 discovery]
@@ -71,17 +71,17 @@ flowchart TD
         P --> M[Completion manifest uploaded last]
         M --> R[Structured execution result]
     end
-    P -. mocked upload .-> D["Private encrypted report bucket (plan validated)"]
-    M -. mocked upload .-> D
-    L -. logging .-> W["CloudWatch Logs (plan validated)"]
+    P --> D["Private encrypted report bucket (deployed)"]
+    M --> D
+    L --> W["CloudWatch Logs and alarms"]
     BOOT["Terraform bootstrap (deployed)"] --> STATE["S3 remote state"]
-    T["Terraform application root (plan validated)"] --> STATE
-    T -. provisions .-> D
-    T -. provisions .-> W
-    T -. provisions Lambda and IAM .-> L
+    T["Terraform application root (deployed)"] --> STATE
+    T --> D
+    T --> W
+    T -- provisions Lambda and IAM --> L
 ```
 
-The Lambda handler and publisher have passed local tests using mocked inventory and S3 API boundaries. The actual analysis and reporting engines run in those integration tests. The application infrastructure shown is plan-validated but not deployed; the remote-state bootstrap is deployed. EventBridge scheduling is outside the initial application plan.
+The Lambda handler and publisher have passed local tests using mocked inventory and S3 API boundaries. The actual analysis and reporting engines run in those integration tests. Both application infrastructure and remote-state bootstrap are deployed; the first live Lambda invocation and report publication have been verified. EventBridge scheduling is outside the initial application plan.
 
 ### Technology mapping
 
@@ -102,13 +102,13 @@ The Lambda handler and publisher have passed local tests using mocked inventory 
 | Centralized FinOps analysis | Python analysis engine | Implemented |
 | Structured reporting | JSON and CSV files | Implemented |
 | Multi-region discovery | Boto3 regional clients and region filtering | Implemented; live validated |
-| Serverless execution | Python Lambda handler | Implemented; locally validated, deployment pending |
+| Serverless execution | Python Lambda handler | Deployed; first live execution verified |
 | Scheduled automation | Amazon EventBridge | Planned |
-| Report publication | Boto3 S3 `PutObject` and completion manifest | Implemented; mocked API validation passed |
-| Report storage | Private encrypted Amazon S3 bucket | Terraform plan validated; deployment pending |
-| Infrastructure as code | Terraform | Implemented; integrated plan validated |
-| Identity and access | AWS IAM execution role | Terraform plan validated; effective permissions untested |
-| Monitoring | Amazon CloudWatch | Log group and three alarms plan-validated |
+| Report publication | Boto3 S3 `PutObject` and completion manifest | Implemented; mocked tests and live publication verified |
+| Report storage | Private encrypted Amazon S3 bucket | Deployed; security and object encryption verified |
+| Infrastructure as code | Terraform | Deployed; saved post-deployment plan reports no changes |
+| Identity and access | AWS IAM execution role | Deployed; policy configuration and selected simulations verified |
+| Monitoring | Amazon CloudWatch | Log delivery, 30-day retention and three alarm configurations verified |
 | Automated testing | Python unittest and simulated reporting validation | 76 discovered tests passed; further coverage planned |
 | CI/CD automation | GitHub Actions | Planned |
 | Version control | Git and GitHub | Implemented |
@@ -141,7 +141,7 @@ Required tags: `Name`, `Environment`, `Owner`, `CostCenter`. Missing or blank va
 
 ## Repository structure
 
-Repository layout, including Phase 11 implementation and planned CI/CD:
+Repository layout, including Phase 12 deployment verification and planned CI/CD:
 
 ```text
 blackarrow-inventory-project/
@@ -187,6 +187,10 @@ blackarrow-inventory-project/
 │   └── .gitkeep
 ├── scripts/
 │   ├── build_lambda.ps1
+│   ├── invoke_inventory_dev.ps1
+│   ├── verify_deployment_security.ps1
+│   ├── verify_inventory_cloudwatch.ps1
+│   ├── verify_inventory_reports.ps1
 │   ├── test_inventory.py
 │   ├── test_lambda_handler.py
 │   ├── test_main.py
@@ -196,6 +200,7 @@ blackarrow-inventory-project/
 │   └── test_s3_publisher.py
 ├── diagrams/
 ├── docs/
+│   └── phase12-deployment-validation.md
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── requirements-lambda.txt
@@ -281,9 +286,9 @@ python -m unittest discover -s scripts -p "test_*.py" -v
 
 The targeted suites mock AWS calls and use temporary directories. They require no live report bucket or AWS infrastructure. Do not directly invoke the handler against a real account until the designated bucket and execution role have been provisioned and reviewed.
 
-### 6. Prepare serverless infrastructure (Terraform plan validated)
+### 6. Prepare and verify serverless infrastructure
 
-The bootstrap and development Terraform roots are separate. Bootstrap has been deployed; the development application has been planned but not applied. EventBridge will be introduced in Phase 13 after manual validation.
+The bootstrap and development Terraform roots are separate. Both bootstrap and the development application have been deployed. EventBridge will be introduced in Phase 13 after manual validation.
 
 From the repository root, activate the Python 3.13 virtual environment and build the deployment package:
 
@@ -326,11 +331,11 @@ From the repository root, run the following block after configuring the correct 
 }
 ```
 
-Use a credential session without conflicting environment access keys. The provider and backend restrict access to the intended account. Review the complete plan locally; do not publish raw plan files, JSON plans or state. Application deployment is a separate milestone.
+Use a credential session without conflicting environment access keys. The provider and backend restrict access to the intended account. Review the complete plan locally; do not publish raw plan files, JSON plans or state. The initial deployment has been completed; any future apply requires a fresh, reviewed plan and explicit authorization.
 
 See [Terraform infrastructure documentation](terraform/README.md) for the module design and configuration details.
 
-| Planned Lambda setting | Initial development value |
+| Lambda setting | Deployed development value |
 |---|---|
 | Function name | `blackarrow-inventory-dev` |
 | Runtime | Python 3.13 |
@@ -343,9 +348,21 @@ See [Terraform infrastructure documentation](terraform/README.md) for the module
 | CloudWatch log retention | 30 days |
 | Schedule | Not deployed; daily execution planned after manual validation |
 
-The application configuration has passed Terraform planning but is not deployed. Measure actual runtime, memory usage and API retry behavior before enabling recurring execution. Configure the report bucket and region allowlist through infrastructure configuration; use the execution role instead of embedded credentials.
+The application is deployed and the first manual invocation has passed operational verification. Evaluate performance across larger inventories and repeated executions before tuning or enabling recurring execution. Configure the report bucket and region allowlist through infrastructure configuration; use the execution role instead of embedded credentials.
 
-### 7. Configure CI/CD (planned)
+### 7. Verify an existing deployment
+
+Restore the authorized `blackarrow-lab` profile and independently verified expected account ID before running these scripts. Use the same approved account and default workspace as the deployment.
+
+```powershell
+.\scripts\verify_deployment_security.ps1
+.\scripts\verify_inventory_reports.ps1
+.\scripts\verify_inventory_cloudwatch.ps1
+```
+
+Report and CloudWatch checks use a saved invocation under ignored `build/invocations/`. Select the appropriate run explicitly if multiple runs exist. `invoke_inventory_dev.ps1` performs a new, explicitly authorized invocation and is not required for verification of a previous run. Do not publish raw responses, reports or logs. See [Phase 12 deployment validation](docs/phase12-deployment-validation.md).
+
+### 8. Configure CI/CD (planned)
 
 ```mermaid
 flowchart LR
@@ -475,7 +492,7 @@ The structured result includes the request ID, schema version, scan status, sele
 
 ### Operational limitations and hardening
 
-- AWS inventory and S3 writes are mocked in the Lambda tests; the planned IAM and bucket controls still require live verification, as does Lambda runtime behavior.
+- AWS inventory and S3 writes are mocked in the Lambda tests. One live invocation and its report set have separately passed deployment verification; broader repeated-run, failure-mode and content reconciliation tests remain future work.
 - Manifest-last publication is a completion convention, not an atomic multi-object transaction. An ambiguous network failure may occur after S3 accepts a write.
 - Repeated invocations are isolated, but retry idempotency is not implemented. Retries can create additional report sets. Terraform defines report expiration and noncurrent-version cleanup; retry idempotency and immediate cleanup of incomplete prefixes remain unimplemented.
 - Partial results are deliberately returned rather than raised; future monitoring must detect partial coverage separately from invocation errors.
@@ -513,7 +530,7 @@ Phase 10 adds report-set validation, content types, manifest ordering and conten
 
 The infrastructure implementation separates the remote-state bootstrap from the application root. The bootstrap provisions six S3-related resources; the application root composes four reusable modules.
 
-| Application module | Responsibility | Planned resources |
+| Application module | Responsibility | Deployed resources |
 |---|---|---:|
 | `report-storage` | Private, versioned SSE-S3 report bucket, public access block, ownership, HTTPS policy and lifecycle | 7 |
 | `iam` | Lambda execution role and three scoped inline policies | 4 |
@@ -551,7 +568,7 @@ The infrastructure implementation separates the remote-state bootstrap from the 
 
 Validation date: December 23, 2026. The artifact was built with Python 3.13 and packages Boto3 1.44.23, Botocore 1.44.23 and their pinned dependencies. The smoke test verified imports from the extracted ZIP and the public CA certificate bundle without invoking the handler or accessing AWS. Filename checks are not a comprehensive secret scan.
 
-The application has not yet been deployed. Live Lambda behavior, effective IAM permissions, report delivery, alarm behavior and protected bootstrap-state backup verification remain outstanding. The 16-resource plan excludes the six deployed bootstrap resources and does not include EventBridge or SNS resources.
+The 16 application resources and six bootstrap resources are deployed. Live Lambda behavior, selected IAM authorization tests, report delivery and alarm configuration have been verified. The protected bootstrap backup was user-confirmed as part of deployment authorization; no backup contents are published. EventBridge and SNS are not deployed.
 
 See [Terraform infrastructure documentation](terraform/README.md) for the detailed module configuration and deployment preparation.
 
@@ -559,13 +576,13 @@ See [Terraform infrastructure documentation](terraform/README.md) for the detail
 
 | Control | Current or target behavior |
 |---|---|
-| Identity | Read-only discovery; dedicated, scoped Lambda role plan-validated |
-| Encryption | Detect unencrypted EBS and RDS storage and evaluate S3 encryption; private encrypted report bucket plan-validated |
+| Identity | Read-only discovery; dedicated, scoped Lambda role deployed and verified |
+| Encryption | Detect unencrypted EBS and RDS storage and evaluate S3 encryption; private encrypted report bucket deployed and verified |
 | Governance | Evaluate required tags and report findings |
 | Remediation | No automatic resource deletion or modification |
 | Data protection | Keep live inventory and credentials out of Git; invocation-specific temporary file cleanup tested |
-| Report delivery | Manifest-last publication validated with mocks; real bucket access controls pending |
-| Monitoring | Local application logging; dedicated CloudWatch log group and alarms plan-validated |
+| Report delivery | Manifest-last publication verified using mocks and one live report set |
+| Monitoring | CloudWatch log delivery, retention and alarm configuration verified |
 | CI/CD | OIDC and automated validation planned |
 
 ## Required IAM permissions
@@ -611,7 +628,7 @@ The S3 collector does not require access to bucket objects and does not use the 
 - `s3:PutObject`
 - `s3:DeleteObject`
 
-A dedicated Lambda execution role with explicit, least-privilege-oriented policies is defined in Terraform and plan-validated. The S3 publisher (separate from the S3 discovery collector) and function logging require:
+A dedicated Lambda execution role with explicit, least-privilege-oriented policies is deployed through Terraform and verified. The S3 publisher (separate from the S3 discovery collector) and function logging require:
 
 | Permission | Intended scope |
 |---|---|
@@ -619,11 +636,11 @@ A dedicated Lambda execution role with explicit, least-privilege-oriented polici
 | `logs:CreateLogStream`, `logs:PutLogEvents` | Designated Lambda log group and streams |
 | KMS permissions, if using SSE-KMS | Only the selected reporting key and required operations |
 
-Terraform defines the log group before Lambda creation, so the role does not grant `logs:CreateLogGroup`. The publisher does not need object read, delete or bucket administration privileges. The report bucket uses SSE-S3, so no KMS key permissions are included in the initial role. Validate effective permissions during live deployment testing.
+Terraform defines the log group before Lambda creation, so the role does not grant `logs:CreateLogGroup`. The publisher does not need object read, delete or bucket administration privileges. The report bucket uses SSE-S3, so no KMS key permissions are included in the initial role. Selected permission simulations and one live invocation passed; these are not exhaustive authorization tests.
 
 Access-denied S3 configuration responses are recorded as incomplete evaluations rather than confirmed compliance failures.
 
-The application also calls STS GetCallerIdentity, which does not require an explicit allow. Future collectors and report delivery will require additional narrowly scoped permissions.
+The application also calls STS GetCallerIdentity, which does not require an explicit allow. Future collectors may require additional narrowly scoped permissions.
 
 ## Acceptance criteria
 
@@ -657,7 +674,7 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] S3 server access logging evaluation implemented.
 - [x] S3 access-denied configuration handling implemented.
 - [x] Unknown tag compliance distinguished from noncompliance.
-- [ ] Dedicated least-privilege Lambda execution role deployed and validated.
+- [x] Dedicated least-privilege Lambda execution role deployed and validated for the tested scope.
 - [x] Centralized tag compliance and assessment coverage calculated.
 
 ### FinOps and cost optimization
@@ -687,10 +704,10 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] Reusable Terraform modules and integrated development plan validated.
 - [x] Lambda ZIP packaging and isolated archive smoke test validated.
 - [x] Remote-state bootstrap deployed.
-- [ ] Application Terraform infrastructure deployed.
-- [ ] Encrypted S3 report storage configured.
+- [x] Application Terraform infrastructure deployed.
+- [x] Encrypted S3 report storage configured and verified.
 - [ ] EventBridge scheduled execution configured.
-- [ ] CloudWatch execution monitoring validated.
+- [x] CloudWatch execution monitoring validated for the first manual invocation.
 
 ### Testing and CI/CD
 
@@ -701,13 +718,13 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [ ] Expand mocked AWS API tests at the individual collector level.
 - [ ] GitHub Actions validation pipeline implemented.
 - [x] Local Lambda integration and mocked S3 publication validated.
-- [ ] End-to-end live AWS Lambda execution and report delivery validated.
+- [x] First end-to-end live AWS Lambda execution and report delivery validated; broader Phase 16 acceptance tests remain planned.
 - [ ] Final architecture documentation completed.
 - [ ] Actual deployment costs and cleanup results documented.
 
 ## Cost management
 
-Local collector execution and mocked serverless tests do not provision AWS infrastructure. The deployed bootstrap bucket can incur storage and request charges. Application deployment adds Lambda execution, S3 storage and requests, CloudWatch logging and metric alarm charges, and later scheduling costs; measure these during live validation. Existing resources continue to incur their normal charges; API requests may also incur charges where applicable. EBS estimates use configurable illustrative `us-east-1` storage rates, not live billing data. Other regions and unconfigured volume types are reported as unpriced. The example rates below are illustrative; verify active rates in `src/config.py` before relying on estimates.
+Local collector execution and mocked serverless tests do not provision AWS infrastructure. The deployed bootstrap bucket can incur storage and request charges. The deployed application incurs Lambda execution, S3 storage and request, CloudWatch logging and alarm charges as applicable. Scheduling is not deployed. Actual account billing has not yet been reconciled. Existing resources continue to incur their normal charges; API requests may also incur charges where applicable. EBS estimates use configurable illustrative `us-east-1` storage rates, not live billing data. Other regions and unconfigured volume types are reported as unpriced. The example rates below are illustrative; verify active rates in `src/config.py` before relying on estimates.
 
 | Example volume type | Assumed USD per GB-month |
 |---|---:|
@@ -740,8 +757,8 @@ After serverless deployment, disable any schedule and review a Terraform destruc
 - [x] Phase 8 — CSV and JSON reporting
 - [x] Phase 9 — Multi-region inventory
 - [x] Phase 10 — AWS Lambda handler and S3 publisher
-- [ ] Phase 11 — Terraform infrastructure (implemented and plan-validated; publication and merge pending)
-- [ ] Phase 12 — AWS deployment
+- [x] Phase 11 — Terraform infrastructure (merged and published)
+- [ ] Phase 12 — AWS deployment (live validation complete; publication checkpoint pending)
 - [ ] Phase 13 — EventBridge scheduled automation
 - [ ] Phase 14 — Expand automated unit testing and collector-level coverage
 - [ ] Phase 15 — GitHub Actions CI/CD pipeline
@@ -752,7 +769,7 @@ Future enhancements: multi-account inventory, AWS Organizations integration, AWS
 
 ## Implementation progress
 
-Development milestone: **11 of 17 phases implemented and validated at their respective development checkpoints (64.7%, rounded to 65%)**. Ten phases are complete; Phase 11 documentation, publication and merge remain pending. This measures implementation progress, not production readiness or completed cloud deployment.
+Development milestone: **11 of 17 phases closed (64.7%, rounded to 65%)**; Phase 12 is at its final publication checkpoint (13 of 14 milestones). Closing Phase 12 brings the roadmap to 12 of 17 (70.6%). These counts measure project milestones, not production readiness.
 
 ![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-65%25-FF1A1A?style=for-the-badge)
 ![Collectors](https://img.shields.io/badge/Collectors-4%20of%204-success?style=for-the-badge)
@@ -760,7 +777,7 @@ Development milestone: **11 of 17 phases implemented and validated at their resp
 ![Scan Coverage](https://img.shields.io/badge/Phase%209%20Scan%20Coverage-100%25-success?style=for-the-badge)
 ![Reporting](https://img.shields.io/badge/Reports-11-blue?style=for-the-badge)
 ![Schema](https://img.shields.io/badge/Schema-v1.1-blue?style=for-the-badge)
-![Deployment](https://img.shields.io/badge/Deployment-Pending-yellow?style=for-the-badge)
+![Deployment](https://img.shields.io/badge/Deployment-Live%20validated-success?style=for-the-badge)
 
 ### Live multi-region validation — December 23, 2026
 
@@ -790,8 +807,8 @@ Account-wide S3 discovery returned resources outside the selected regional scope
 | Centralized governance and FinOps | Implemented and validated |
 | Structured reporting | 11 reports; simulated and live validation passed |
 | Multi-region orchestration | Live validated across three selected regions |
-| Lambda handler and S3 report publisher | Implemented and locally validated; live deployment pending |
-| Terraform, IAM and CloudWatch | Implemented and plan-validated; application deployment pending |
+| Lambda handler and S3 report publisher | Deployed; first live invocation and publication verified |
+| Terraform, IAM and CloudWatch | Deployed; live security and monitoring verified |
 | EventBridge | Planned |
 | Automated testing | 76 tests passed; further coverage planned |
 | GitHub Actions CI/CD | Planned |
@@ -809,15 +826,39 @@ Account-wide S3 discovery returned resources outside the selected regional scope
 | Simulated partial scan coverage | 90% |
 | Python files passing format check | 28 |
 | Remaining Ruff violations | 0 |
-| Live Lambda deployment | Pending |
+| Live Lambda deployment | Not part of these local tests; see Phase 12 evidence |
 
 The successful Lambda integration tests demonstrate local application behavior at mocked AWS boundaries. The earlier live inventory results describe the CLI execution, not a deployed Lambda.
 
+### Live serverless deployment validation — December 23–25, 2026
+
+| Metric | Observed result |
+|---|---:|
+| Terraform bootstrap / application resources | 6 / 16 |
+| Security checks / IAM simulations | 21/21 / 4/4 |
+| Lambda HTTP status / inventory status | 200 / SUCCESS |
+| Collector executions / successful / failed | 10 / 10 / 0 |
+| Scan coverage (selected scope) | 100% |
+| Resources discovered / findings | 10 / 33 |
+| Inventory collection duration | 6.834 s |
+| Lambda handler duration / billed duration | 7,752.8 / 8,542 ms |
+| Cold-start initialization | 788.88 ms |
+| Maximum memory / configured | 130 / 512 MB (25.39%) |
+| Published reports / manifest | 11 / 1 |
+| Object encryption | 12/12 AES256 |
+| Report set size | 102,499 bytes |
+| Matching Lambda system logs | START, END, REPORT |
+| CloudWatch alarms / log retention | 3 verified / 30 days |
+| Observed invocations / errors / throttles in metric window | 1 / 0 / 0 |
+| Saved post-deployment plan | No changes |
+
+This is one successful manual execution in the current lab, not a load test or a guarantee of all-account coverage. CloudWatch metrics aggregate by function and time window, not request ID. Alarm actions are disabled, and partial collection results do not necessarily produce invocation errors. The report check validates the exact object set, manifest and metadata, not every report field. See [sanitized deployment evidence](docs/phase12-deployment-validation.md) for the detailed validation record.
+
 ### Next milestone
 
-Complete Phase 11 documentation, Git review, publication and merge, then prepare Phase 12 application deployment. Confirm a protected bootstrap state backup, regenerate and review the plan from `main`, and validate the actual Lambda invocation, IAM permissions and S3 report delivery before introducing EventBridge scheduling. The historical Phase 9 S3 collector took approximately 42 seconds, so actual Lambda performance testing remains important.
+Complete the Phase 12 documentation and publication checkpoint, then implement Phase 13 EventBridge scheduling. Validate schedule permissions and delivery, preserve manual invocation as a diagnostic path, and address retry and partial-result monitoring limitations before enabling recurring execution.
 
-**Last updated:** December 23, 2026.
+**Last updated:** December 25, 2026.
 
 ## References
 
