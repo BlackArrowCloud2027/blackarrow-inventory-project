@@ -1,8 +1,11 @@
 # Phase 12 — AWS Application Deployment Validation
 
-**Black Arrow | AWS Resource Inventory & FinOps Automation**  
-Validation window: December 23–25, 2026.  
-Environment: authorized personal AWS lab, `dev`, `us-east-1`.  
+**Black Arrow | AWS Resource Inventory & FinOps Automation**
+
+Validation window: December 23–25, 2026.
+
+Environment: authorized personal AWS lab, `dev`, `us-east-1`.
+
 Status: live validation complete; documentation and Git publication checkpoint pending.
 
 ## Deployment and configuration
