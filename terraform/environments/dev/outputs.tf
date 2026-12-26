@@ -113,3 +113,91 @@ output "inventory_configuration" {
     report_retention_days = var.report_retention_days
   }
 }
+# =============================================================================
+# EventBridge Scheduler Outputs
+# =============================================================================
+
+output "scheduler_schedule_name" {
+  description = "Name of the inventory schedule."
+  value       = module.scheduler.schedule_name
+}
+
+output "scheduler_schedule_arn" {
+  description = "ARN of the inventory schedule."
+  value       = module.scheduler.schedule_arn
+}
+
+output "scheduler_schedule_group_name" {
+  description = "Name of the inventory schedule group."
+  value       = module.scheduler.schedule_group_name
+}
+
+output "scheduler_schedule_group_arn" {
+  description = "ARN of the inventory schedule group."
+  value       = module.scheduler.schedule_group_arn
+}
+
+output "scheduler_schedule_state" {
+  description = "Configured state of the inventory schedule."
+  value       = module.scheduler.schedule_state
+}
+
+output "scheduler_role_name" {
+  description = "Name of the Scheduler execution role."
+  value       = module.scheduler.scheduler_role_name
+}
+
+output "scheduler_role_arn" {
+  description = "ARN of the Scheduler execution role."
+  value       = module.scheduler.scheduler_role_arn
+}
+
+output "scheduler_dlq_name" {
+  description = "Scheduler delivery failure queue name."
+  value       = module.scheduler.scheduler_dlq_name
+}
+
+output "scheduler_dlq_arn" {
+  description = "Scheduler delivery failure queue ARN."
+  value       = module.scheduler.scheduler_dlq_arn
+}
+
+output "scheduler_dlq_url" {
+  description = "Scheduler delivery failure queue URL."
+  value       = module.scheduler.scheduler_dlq_url
+}
+
+output "lambda_failure_queue_name" {
+  description = "Lambda execution failure queue name."
+  value       = module.scheduler.lambda_failure_queue_name
+}
+
+output "lambda_failure_queue_arn" {
+  description = "Lambda execution failure queue ARN."
+  value       = module.scheduler.lambda_failure_queue_arn
+}
+
+output "lambda_failure_queue_url" {
+  description = "Lambda execution failure queue URL."
+  value       = module.scheduler.lambda_failure_queue_url
+}
+
+output "lambda_failure_policy_name" {
+  description = "Lambda failure destination IAM policy."
+  value       = module.scheduler.lambda_failure_policy_name
+}
+
+output "scheduler_configuration" {
+  description = "Scheduler operational configuration."
+  value       = module.scheduler.scheduler_configuration
+}
+
+output "lambda_async_configuration" {
+  description = "Lambda asynchronous execution configuration."
+  value       = module.scheduler.lambda_async_configuration
+}
+
+output "failure_queue_configuration" {
+  description = "Failure queue operational configuration."
+  value       = module.scheduler.failure_queue_configuration
+}

@@ -35,3 +35,20 @@ alarm_actions = []
 
 # Supply expected_account_id through
 # TF_VAR_expected_account_id.
+Conditions:
+  # EventBridge Scheduler Configuration
+
+scheduler_enabled                   = false
+scheduler_expression                = "cron(0 6 * * ? *)"
+scheduler_timezone                  = "America/Chicago"
+scheduler_maximum_retry_attempts     = 2
+scheduler_maximum_event_age_seconds = 3600
+
+# Lambda Asynchronous Execution Configuration
+
+lambda_async_maximum_retry_attempts    = 2
+lambda_async_maximum_event_age_seconds = 3600
+
+# Failure Queue Configuration
+
+failure_queue_retention_seconds = 1209600

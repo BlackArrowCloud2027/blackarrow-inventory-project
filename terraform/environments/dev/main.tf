@@ -101,3 +101,28 @@ module "lambda" {
     module.report_storage
   ]
 }
+# =============================================================================
+# EventBridge Scheduled Inventory Automation
+# =============================================================================
+
+module "scheduler" {
+  source = "../../modules/scheduler"
+
+  name_prefix                = local.function_name
+  lambda_function_arn        = module.lambda.function_arn
+  lambda_execution_role_name = module.iam.role_name
+
+  schedule_enabled    = var.scheduler_enabled
+  schedule_expression = var.scheduler_expression
+  schedule_timezone   = var.scheduler_timezone
+
+  maximum_retry_attempts    = var.scheduler_maximum_retry_attempts
+  maximum_event_age_seconds = var.scheduler_maximum_event_age_seconds
+
+  lambda_maximum_retry_attempts    = var.lambda_async_maximum_retry_attempts
+  lambda_maximum_event_age_seconds = var.lambda_async_maximum_event_age_seconds
+
+  dlq_message_retention_seconds = var.failure_queue_retention_seconds
+
+  tags = local.common_tags
+}
