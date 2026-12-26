@@ -1,0 +1,165 @@
+
+name: AWS OIDC Validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: AWS authentication environment
+        required: true
+        type: choice
+        default: dev-plan
+        options:
+          - dev-plan
+          - dev-apply
+
+permissions: {}
+
+jobs:
+  preflight:
+    name: Validate execution context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    env:
+      TARGET: ${{ inputs.target }}
+
+    steps:
+      - name: Verify branch and environment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Only the main branch is authorized."
+            exit 1
+          fi
+
+          case "$TARGET" in
+            dev-plan|dev-apply)
+              echo "Execution context verified."
+              ;;
+            *)
+              echo "::error::Invalid environment."
+              exit 1
+              ;;
+          esac
+
+  validate:
+    name: Validate AWS OIDC authentication
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    environment: ${{ inputs.target }}
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+      AWS_REGION: us-east-1
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_PAGER: ''
+      ROLE_NAME: ${{ inputs.target == 'dev-plan' && 'blackarrow-github-terraform-plan-role' || 'blackarrow-github-terraform-apply-role' }}
+      SESSION_NAME: blackarrow-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      - name: Validate AWS account configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]]; then
+            echo "::error::Invalid or missing AWS account configuration."
+            exit 1
+          fi
+
+          echo "AWS account configuration verified."
+
+      - name: Authenticate to AWS using OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ env.ROLE_NAME }}
+          aws-region: us-east-1
+          audience: sts.amazonaws.com
+          role-session-name: ${{ env.SESSION_NAME }}
+          role-duration-seconds: 900
+          allowed-account-ids: ${{ secrets.AWS_ACCOUNT_ID }}
+          mask-aws-account-id: true
+          unset-current-credentials: true
+          use-existing-credentials: false
+
+      - name: Verify temporary AWS identity
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ACCOUNT="$(aws sts get-caller-identity \
+            --query Account --output text)"
+
+          ARN="$(aws sts get-caller-identity \
+            --query Arn --output text)"
+
+          EXPECTED_ARN="arn:aws:sts::${AWS_ACCOUNT_ID}:assumed-role/${ROLE_NAME}/${SESSION_NAME}"
+
+          if [[ "$ACCOUNT" != "$AWS_ACCOUNT_ID" ]]; then
+            echo "::error::Unexpected AWS account."
+            exit 1
+          fi
+
+          if [[ "$ARN" != "$EXPECTED_ARN" ]]; then
+            echo "::error::Unexpected assumed IAM role or session."
+            exit 1
+          fi
+
+          if [[ -z "${AWS_SESSION_TOKEN:-}" ]]; then
+            echo "::error::Temporary session token not present."
+            exit 1
+          fi
+
+          echo "AWS account identity: PASSED"
+          echo "IAM role identity: PASSED"
+          echo "Temporary credentials: PASSED"
+
+      - name: Verify unauthorized IAM access is denied
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ERROR_FILE="$(mktemp)"
+          trap 'rm -f "$ERROR_FILE"' EXIT
+
+          if aws iam list-roles --max-items 1 \
+            > /dev/null 2>"$ERROR_FILE"; then
+            echo "::error::Unexpected IAM permissions detected."
+            exit 1
+          fi
+
+          if ! grep -q '(AccessDenied)' "$ERROR_FILE"; then
+            echo "::error::Unexpected AWS API failure."
+            exit 1
+          fi
+
+          echo "Unauthorized IAM access: DENIED"
+          echo "Negative authorization test: PASSED"
+
+      - name: Publish validation summary
+        shell: bash
+        run: |
+          {
+            echo "## Black Arrow AWS OIDC Validation"
+            echo ""
+            echo "| Security control | Result |"
+            echo "|---|---|"
+            echo "| Branch restriction | PASSED |"
+            echo "| AWS account verification | PASSED |"
+            echo "| IAM role verification | PASSED |"
+            echo "| Temporary credentials | PASSED |"
+            echo "| Negative authorization test | PASSED |"
+            echo "| Infrastructure deployment | NOT PERFORMED |"
+            echo ""
+            echo "OIDC authentication validation completed."
+          } >> "$GITHUB_STEP_SUMMARY"
