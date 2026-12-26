@@ -1,5 +1,6 @@
 -r requirements.txt
 pytest
 pytest-cov
+coverage==7.18.0
 moto[ec2,rds,s3]
 ruff

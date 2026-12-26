@@ -11,12 +11,14 @@
 ![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions%20(planned)-2088FF?logo=githubactions&logoColor=white)
 ![EventBridge Scheduler](https://img.shields.io/badge/Scheduler-Deployed%20%7C%20Daily%20disabled-FF9900)
 ![Status](https://img.shields.io/badge/Status-In%20Development-yellow)
+![Tests](https://img.shields.io/badge/Tests-229%2F229-success)
+![Coverage](https://img.shields.io/badge/Combined%20Coverage-96.08%25-success)
 
 ## Overview
 
 This project in the Black Arrow cloud engineering portfolio establishes a repeatable AWS resource inventory and FinOps analysis platform. It demonstrates Python automation, AWS API integration, resource governance, security assessment and cost visibility, with a deployed Lambda execution path and verified encrypted S3 report publication. The modular Terraform infrastructure includes deployed EventBridge Scheduler automation, separate delivery and execution failure queues, and scoped IAM roles. Both a manual Lambda invocation and a controlled one-time scheduled invocation have passed operational and report-publication verification. The recurring daily schedule remains disabled.
 
-> **Project status (December 25, 2026):** Phases 1–12 are complete and published. Phase 13 scheduling infrastructure is deployed and the controlled scheduled integration test passed; documentation and GitHub publication remain the final checkpoint. Six bootstrap and 26 application resources are deployed in the authorized lab account. The scheduled test completed all ten configured collector scans, published 11 reports plus one encrypted completion manifest, and passed the observed execution checks. The post-test Terraform plan returned exit code 0 with no proposed changes. Daily scheduling is disabled. Expanded testing and CI/CD remain planned. This is a personal lab, not a production-certified environment.
+> **Project status (December 25, 2026):** Phases 1–13 are complete and published. Phase 14 implementation and final local regression validation are complete: 229 automated tests passed, with 97.20% statement coverage, 91.80% branch coverage and 96.08% combined coverage. All 11 coverage gates passed, including 100% statement and branch coverage for each of the four AWS resource collectors. Phase 14 publication is the final release checkpoint; Phase 15 GitHub Actions CI/CD remains planned. Six bootstrap and 26 application resources are deployed in the authorized lab account. Manual and controlled scheduled invocations have passed observed execution and report-publication checks. The daily schedule remains disabled; deliberate failure delivery and the final late-window observation are not established by the initial scheduled test. This is a personal lab, not a production-certified environment.
 
 ## Objectives
 
@@ -118,7 +120,8 @@ The Lambda handler and publisher have passed local tests using mocked inventory 
 | Infrastructure as code | Terraform | Deployed; saved post-deployment plan reports no changes |
 | Identity and access | Scoped Lambda and Scheduler IAM execution roles | Deployed; policy configuration and selected Lambda simulations verified |
 | Monitoring | Amazon CloudWatch | Log delivery, 30-day retention and three alarm configurations verified |
-| Automated testing | Python unittest and simulated reporting validation | 76 discovered tests passed; further coverage planned |
+| Automated testing | Python unittest, mocks and Botocore Stubber | 229 discovered tests passed; all four collectors fully covered |
+| Coverage enforcement | Coverage.py and `scripts/check_coverage.py` | 11/11 local quality gates passed |
 | CI/CD automation | GitHub Actions | Planned |
 | Version control | Git and GitHub | Implemented |
 
@@ -150,7 +153,7 @@ Required tags: `Name`, `Environment`, `Owner`, `CostCenter`. Missing or blank va
 
 ## Repository structure
 
-Repository layout, including Phase 13 scheduling and verification utilities and planned CI/CD:
+Repository layout, including Phase 13 scheduling and verification utilities, Phase 14 tests and coverage enforcement, and planned CI/CD:
 
 ```text
 blackarrow-inventory-project/
@@ -205,6 +208,14 @@ blackarrow-inventory-project/
 │   ├── start_inventory_scheduler_test.ps1
 │   ├── verify_inventory_scheduler_execution.ps1
 │   ├── diagnose_inventory_scheduler_execution.ps1
+│   ├── check_coverage.py
+│   ├── test_ec2_collector.py
+│   ├── test_ebs_collector.py
+│   ├── test_rds_collector.py
+│   ├── test_s3_collector.py
+│   ├── test_region_discovery.py
+│   ├── test_governance_rules.py
+│   ├── test_finops_engine.py
 │   ├── test_inventory.py
 │   ├── test_lambda_handler.py
 │   ├── test_main.py
@@ -215,11 +226,12 @@ blackarrow-inventory-project/
 ├── diagrams/
 ├── docs/
 │   ├── phase12-deployment-validation.md
-│   └── phase13-eventbridge-scheduling.md
+│   ├── phase13-eventbridge-scheduling.md
+│   └── phase14-testing-validation.md
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── requirements-lambda.txt
-├── build/                 # Generated deployment artifacts; ignored
+├── build/                 # Generated deployment, coverage and invocation evidence; ignored
 ├── .gitignore
 └── README.md
 ```
@@ -412,13 +424,14 @@ The verifier correlates the isolated observation window with Lambda system logs,
 flowchart LR
     A[Pull request] --> B[Ruff and syntax checks]
     B --> C[Automated tests]
-    C --> D[Terraform validation and plan]
+    C --> Q[Coverage quality gates]
+    Q --> D[Terraform validation and plan]
     D --> E[Review and approval]
     E --> F[OIDC authentication and deployment]
     F --> G[Acceptance tests]
 ```
 
-Use short-lived OIDC credentials, reviewed deployment plans and scoped IAM permissions. Pin action versions and never commit credentials, Terraform state, saved plans or live inventory reports.
+Phase 15 will integrate the locally validated test and coverage commands below into GitHub Actions. Use short-lived OIDC credentials for authorized cloud operations, reviewed deployment plans and scoped IAM permissions. Local lint, tests and coverage do not require AWS credentials. Pin action versions and never commit credentials, Terraform state, saved plans or live inventory reports.
 
 ## RDS inventory and database governance
 
@@ -542,33 +555,97 @@ The structured result includes the request ID, schema version, scan status, sele
 - Partial results are deliberately returned rather than raised; they do not automatically trigger the Lambda asynchronous failure destination. Future monitoring must detect partial coverage separately from invocation errors.
 - Restrict the reporting bucket and CloudWatch logs to authorized users. Reports can contain sensitive account and infrastructure metadata.
 
-## Testing and validation
+## Testing and validation — Phase 14
+
+The final local validation on December 25, 2026 expanded the discovered unittest suite from 76 to 229 passing tests. Tests use synthetic resources, mocks and Botocore Stubber; the AWS paginator tests validate expected request parameters without issuing live AWS requests. The standalone simulated reporting validation remains separate from unittest discovery.
+
+### Reproduce local validation
+
+From the repository root with the Python 3.13 virtual environment activated:
 
 ```powershell
-python -m compileall src scripts
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m compileall -q src scripts
 python -m ruff check src scripts
 python -m ruff format --check src scripts
 python -m scripts.test_reporting
-python -m unittest discover -s scripts -p "test_*.py" -v
 ```
 
-The standalone simulated reporting test passed with two synthetic resources, 11 reports, three findings, 50% tag compliance, 100% assessment coverage, $8 monthly and $96 annual potential savings. These values are synthetic, not actual billing data.
+```powershell
+New-Item -ItemType Directory -Force -Path build/coverage/phase14-12
+python -m coverage run --data-file=build/coverage/phase14-12/.coverage --branch --source=src -m unittest discover -s scripts -p "test_*.py" -q
+python -m coverage report --data-file=build/coverage/phase14-12/.coverage -m
+python -m coverage json --data-file=build/coverage/phase14-12/.coverage -o build/coverage/phase14-12/coverage.json
+python scripts/check_coverage.py build/coverage/phase14-12/coverage.json
+```
 
-Phase 10 local test discovery, the Phase 11 regression run and the Phase 13 integrated regression run each reported 76 passing tests (latest confirmed run: December 25, 2026):
+Stop on any unexpected nonzero exit code. The suite deliberately simulates AWS and reporting failures; error logs are expected in those tests when the unittest result is `OK`. No AWS credentials or deployment are required for these offline tests.
 
-| Test suite | Passed |
+Generate optional XML and HTML evidence from the same coverage data:
+
+```powershell
+python -m coverage xml --data-file=build/coverage/phase14-12/.coverage -o build/coverage/phase14-12/coverage.xml
+python -m coverage html --data-file=build/coverage/phase14-12/.coverage -d build/coverage/phase14-12/html
+```
+
+Coverage data and generated reports are ignored under `build/`. The XML report and gate script are available for future CI integration; no GitHub Actions workflow is claimed to be implemented in this phase.
+
+### Measured results
+
+| Metric | Phase 14 baseline | Final validation |
+|---|---:|---:|
+| Passing automated tests | 76 | 229 |
+| Covered statements | 670/929 | 903/929 |
+| Covered branches | 122/244 | 224/244 |
+| Statement coverage | 72.12% | 97.20% |
+| Branch coverage | 50.00% | 91.80% |
+| Combined coverage | 67.52% | 96.08% |
+| Missing statements | 259 | 26 |
+| Missing branches | 122 | 20 |
+
+The final regression run completed in 4.867 seconds and returned exit code 0. Ruff linting, formatting of 36 Python files, Python compilation and dependency integrity checks passed. Combined coverage counts both statements and branches; the terminal report rounds it to 96%.
+
+| Discovered test suite | Passing tests |
 |---|---:|
-| Inventory orchestration | 14/14 |
-| Main application | 7/7 |
-| Regional analysis | 16/16 |
-| Enhanced reporting v1.1 | 17/17 |
-| S3 report publisher | 11/11 |
-| Lambda integration | 11/11 |
-| **Total** | **76/76** |
+| Inventory orchestration | 14 |
+| Main application | 7 |
+| Regional analysis | 16 |
+| Enhanced reporting v1.1 | 17 |
+| S3 report publisher | 11 |
+| Lambda integration | 11 |
+| EC2 collector | 16 |
+| EBS collector and pricing | 25 |
+| RDS collector | 28 |
+| S3 collector and configuration | 37 |
+| Region discovery and filtering | 25 |
+| Governance rules | 6 |
+| FinOps analysis engine | 16 |
+| **Total** | **229** |
 
-Compilation, Ruff linting and formatting (28 files) also passed. Tests cover simulated access denial, throttling, endpoint failures, partial and empty scans, regional reconciliation, formula injection mitigation and report publication cleanup.
+Focused reviews passed 34 pagination-related tests (including names containing `propagated`), 13 authentication and permission tests, and 14 throttling and endpoint tests. These overlap the regression suite and are not additional tests. Collector tests cover EC2/EBS `NextToken`, RDS `Marker`, S3 `ContinuationToken`, empty pages, metadata, tags and API failures. S3 tests distinguish denied access from missing configuration. Region tests validate opt-in status, filtering and failure handling. FinOps tests cover illustrative storage savings, unknown pricing, prioritization and avoidance of double-counting.
 
-Phase 10 adds report-set validation, content types, manifest ordering and contents, partial inventory publication, error propagation, missing destination configuration, invocation isolation and temporary directory cleanup. The Lambda integration suite uses synthetic inventories, executes the actual analysis, reporting and publisher logic, and captures mocked S3 uploads. It does not establish live AWS delivery or actual Lambda performance. Additional collector-level API tests, populated Lambda integration fixtures and CI/CD integration remain planned.
+### Coverage quality gates
+
+| Requirement | Minimum | Observed |
+|---|---:|---:|
+| Application statements | 95% | 97.20% |
+| Application branches | 90% | 91.80% |
+| Application combined | 95% | 96.08% |
+| EC2 statements / branches | 100% each | 28/28; 10/10 |
+| EBS statements / branches | 100% each | 38/38; 12/12 |
+| RDS statements / branches | 100% each | 56/56; 24/24 |
+| S3 statements / branches | 100% each | 83/83; 34/34 |
+
+All 11 gates passed with exit code 0. The gate requires branch-enabled Coverage.py JSON evidence and independently enforces the three application-level thresholds and eight collector-level thresholds. It returns nonzero for failed gates or invalid/missing required coverage data. Lint, format, compilation and dependency checks are separate commands.
+
+Region discovery, tagging, pricing, the governance rules catalog, the FinOps engine, the Lambda handler and S3 publisher also achieved complete measured statement and branch coverage. Coverage is measured over `src`, not all repository scripts or infrastructure code. The remaining missing statements are in `src/inventory.py` (1), `src/main.py` (19) and `src/utils/reporting.py` (6). Complete measured coverage does not guarantee correctness for every AWS response, live IAM enforcement, retry timing or production reliability.
+
+### Historical local validation
+
+The standalone simulated reporting test passed with two synthetic resources, 11 reports, three findings, 50% tag compliance, 100% assessment coverage, $8 monthly and $96 annual potential savings. These values are synthetic, not actual billing data. Phase 10, Phase 11 and Phase 13 local regression runs each reported 76 passing tests. The Lambda integration suite uses synthetic inventories, executes actual analysis, reporting and publisher logic, and captures mocked S3 uploads. Live deployment evidence is documented separately below.
+
+See [Phase 14 testing validation](docs/phase14-testing-validation.md) for the detailed local evidence and limitations.
 
 ## Infrastructure as code — Phase 11
 
@@ -789,7 +866,9 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] Ruff code quality validation completed.
 - [x] Simulated reporting validation confirmed.
 - [x] Automated unit tests implemented.
-- [ ] Expand mocked AWS API tests at the individual collector level.
+- [x] Expand mocked AWS API tests at the individual collector level.
+- [x] Validate 229 automated tests, including pagination, authentication, throttling and endpoint failure cases.
+- [x] Measure statement and branch coverage and enforce 11 coverage gates locally.
 - [ ] GitHub Actions validation pipeline implemented.
 - [x] Local Lambda integration and mocked S3 publication validated.
 - [x] First end-to-end live AWS Lambda execution and report delivery validated; broader Phase 16 acceptance tests remain planned.
@@ -833,8 +912,8 @@ After serverless deployment, disable any schedule and review a Terraform destruc
 - [x] Phase 10 — AWS Lambda handler and S3 publisher
 - [x] Phase 11 — Terraform infrastructure (merged and published)
 - [x] Phase 12 — AWS deployment (live validation and publication complete)
-- [ ] Phase 13 — EventBridge scheduled automation (deployment and live verification complete; publication checkpoint pending)
-- [ ] Phase 14 — Expand automated unit testing and collector-level coverage
+- [x] Phase 13 — EventBridge scheduled automation (merged and published; daily schedule disabled)
+- [x] Phase 14 — Expanded automated unit testing and collector-level coverage (implementation and final local validation complete)
 - [ ] Phase 15 — GitHub Actions CI/CD pipeline
 - [ ] Phase 16 — Deployment validation
 - [ ] Phase 17 — Final architecture documentation and portfolio evidence
@@ -843,11 +922,13 @@ Future enhancements: multi-account inventory, AWS Organizations integration, AWS
 
 ## Implementation progress
 
-Development milestone: **12 of 17 phases closed (70.6%)**; Phase 13 is at its final documentation and publication checkpoint (13 of 14 milestones, 92.9%). Closing Phase 13 brings the roadmap to 13 of 17 (76.5%). These counts measure project milestones, not production readiness.
+Implementation and validation milestone: **14 of 17 phases (82.4%)**. Phase 13 has been merged and published; Phase 14 has passed final local validation, with GitHub publication as its final release checkpoint. Publication-confirmed progress before the Phase 14 merge is 13 of 17 (76.5%). These counts measure project milestones, not production readiness.
 
-![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-71%25-FF1A1A?style=for-the-badge)
+![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-82%25-FF1A1A?style=for-the-badge)
 ![Collectors](https://img.shields.io/badge/Collectors-4%20of%204-success?style=for-the-badge)
-![Automated Tests](https://img.shields.io/badge/Tests-76%2F76-success?style=for-the-badge)
+![Automated Tests](https://img.shields.io/badge/Tests-229%2F229-success?style=for-the-badge)
+![Combined Code Coverage](https://img.shields.io/badge/Code%20Coverage-96.08%25-success?style=for-the-badge)
+![Coverage Gates](https://img.shields.io/badge/Coverage%20Gates-11%2F11-success?style=for-the-badge)
 ![Scan Coverage](https://img.shields.io/badge/Phase%209%20Scan%20Coverage-100%25-success?style=for-the-badge)
 ![Reporting](https://img.shields.io/badge/Reports-11-blue?style=for-the-badge)
 ![Schema](https://img.shields.io/badge/Schema-v1.1-blue?style=for-the-badge)
@@ -884,7 +965,7 @@ Account-wide S3 discovery returned resources outside the selected regional scope
 | Lambda handler and S3 report publisher | Deployed; first live invocation and publication verified |
 | Terraform, IAM and CloudWatch | Deployed; live security and monitoring verified |
 | EventBridge Scheduler | Deployed; controlled scheduled execution verified; daily disabled |
-| Automated testing | 76 tests passed; further coverage planned |
+| Automated testing | 229 tests passed; 11 coverage gates passed locally |
 | GitHub Actions CI/CD | Planned |
 
 ### Local serverless validation — December 23, 2026
@@ -958,7 +1039,7 @@ The initial successful observation ended at 23:54:39 UTC, before the full retry 
 
 ### Next milestone
 
-Complete Phase 13 documentation, final regression checks, staged security review and GitHub publication. Then begin Phase 14 expanded automated testing at the collector and AWS API boundaries, followed by Phase 15 CI/CD. Keep daily execution disabled unless explicitly authorized. Preserve manual invocation as a diagnostic path and address retry and partial-result monitoring limitations before enabling recurring execution.
+Complete the Phase 14 staged review and GitHub publication, then begin Phase 15 GitHub Actions CI/CD integration using the validated offline checks and coverage gate. Keep daily execution disabled unless explicitly authorized. Preserve manual invocation as a diagnostic path, complete the outstanding late-window observation and address retry and partial-result monitoring limitations before enabling recurring execution.
 
 **Last updated:** December 25, 2026.
 
