@@ -24,11 +24,13 @@ jobs:
         directory:
           - terraform/bootstrap
           - terraform/environments/dev
+          - terraform/github-oidc
           - terraform/modules/iam
           - terraform/modules/lambda
           - terraform/modules/monitoring
           - terraform/modules/report-storage
           - terraform/modules/scheduler
+
     env:
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: 'false'
@@ -60,10 +62,15 @@ jobs:
         shell: bash
         run: |
           args=(-backend=false -input=false -no-color)
-          if [[ "$TF_DIR" == terraform/bootstrap || "$TF_DIR" == terraform/environments/dev ]]; then
-            args+=(-lockfile=readonly)
-          fi
+
+          case "$TF_DIR" in
+            terraform/bootstrap|terraform/environments/dev|terraform/github-oidc)
+              args+=(-lockfile=readonly)
+              ;;
+          esac
+
           terraform -chdir="$TF_DIR" init "${args[@]}"
+
 
 
       - name: Validate Terraform configuration
