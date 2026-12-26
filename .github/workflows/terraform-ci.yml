@@ -60,10 +60,11 @@ jobs:
         shell: bash
         run: |
           args=(-backend=false -input=false -no-color)
-          if [[ "$TF_DIR" == terraform/environments/dev ]]; then
+          if [[ "$TF_DIR" == terraform/bootstrap || "$TF_DIR" == terraform/environments/dev ]]; then
             args+=(-lockfile=readonly)
           fi
           terraform -chdir="$TF_DIR" init "${args[@]}"
+
 
       - name: Validate Terraform configuration
         run: terraform -chdir="$TF_DIR" validate -no-color
