@@ -83,7 +83,17 @@ try {
         (Test-Set @($trust[0].Principal.Service) @('lambda.amazonaws.com')) -and
         (@($trust[0].Principal.PSObject.Properties.Name).Count -eq 1)) 'Lambda service trust'
     $inline = Get-AwsJson @('iam','list-role-policies','--role-name',$roleName)
-    Assert-Check (Test-Set @($inline.PolicyNames) @('cloudwatch-logging','inventory-discovery','report-publication')) 'Three expected inline policies'
+        $failurePolicyName = 'blackarrow-inventory-dev-lambda-failure-policy'
+
+    $expectedInlinePolicies = @(
+        'cloudwatch-logging'
+        'inventory-discovery'
+        'report-publication'
+        $failurePolicyName
+    )
+
+    Assert-Check (Test-Set @($inline.PolicyNames) $expectedInlinePolicies) 'Four expected inline policies'
+
     $attached = Get-AwsJson @('iam','list-attached-role-policies','--role-name',$roleName)
     Assert-Check (@($attached.AttachedPolicies).Count -eq 0) 'No attached managed policies'
 
@@ -115,7 +125,33 @@ try {
         (Test-Set @($ls[0].Action) @('logs:CreateLogStream','logs:PutLogEvents')) -and
         (Test-Set @($ls[0].Resource) @($streamArn))) 'CloudWatch logging actions and scope'
 
-    Write-Host 'Phase 12 security recheck: PASSED' -ForegroundColor Green
+    # Validate the Lambda asynchronous failure destination policy.
+
+    $failureQueueArn = "arn:aws:sqs:us-east-1:${account}:blackarrow-inventory-dev-lambda-failure"
+
+    $failurePolicy = (Get-AwsJson @(
+        'iam'
+        'get-role-policy'
+        '--role-name'
+        $roleName
+        '--policy-name'
+        $failurePolicyName
+    )).PolicyDocument
+
+    $fs = @($failurePolicy.Statement)
+
+    Assert-Check (
+        $fs.Count -eq 1 -and
+        $fs[0].Sid -ceq 'PublishLambdaExecutionFailure' -and
+        $fs[0].Effect -ceq 'Allow' -and
+        (Test-Set @($fs[0].Action) @('sqs:SendMessage')) -and
+        (Test-Set @($fs[0].Resource) @($failureQueueArn)) -and
+        (Test-Set @($fs[0].PSObject.Properties.Name) @(
+            'Sid', 'Effect', 'Action', 'Resource'
+        ))
+    ) 'Lambda failure destination action and scope'
+
+    Write-Host 'Phase 13 Lambda and S3 security recheck: PASSED' -ForegroundColor Green
 }
 finally {
     Pop-Location

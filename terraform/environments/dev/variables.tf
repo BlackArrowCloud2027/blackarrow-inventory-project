@@ -128,3 +128,57 @@ variable "alarm_actions" {
   type        = list(string)
   default     = []
 }
+# =============================================================================
+# EventBridge Scheduler Configuration
+# =============================================================================
+
+variable "scheduler_enabled" {
+  description = "Enable automatic scheduled inventory execution."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "scheduler_expression" {
+  description = "EventBridge inventory schedule expression."
+  type        = string
+  default     = "cron(0 6 * * ? *)"
+  nullable    = false
+}
+
+variable "scheduler_timezone" {
+  description = "Time zone for scheduled inventory execution."
+  type        = string
+  default     = "America/Chicago"
+  nullable    = false
+}
+
+variable "scheduler_maximum_retry_attempts" {
+  description = "Maximum Scheduler delivery retries."
+  type        = number
+  default     = 2
+}
+
+variable "scheduler_maximum_event_age_seconds" {
+  description = "Maximum Scheduler event age in seconds."
+  type        = number
+  default     = 3600
+}
+
+variable "lambda_async_maximum_retry_attempts" {
+  description = "Maximum asynchronous Lambda function-error retries."
+  type        = number
+  default     = 2
+}
+
+variable "lambda_async_maximum_event_age_seconds" {
+  description = "Maximum asynchronous Lambda event age in seconds."
+  type        = number
+  default     = 3600
+}
+
+variable "failure_queue_retention_seconds" {
+  description = "Retention period for failure queue messages."
+  type        = number
+  default     = 1209600
+}
