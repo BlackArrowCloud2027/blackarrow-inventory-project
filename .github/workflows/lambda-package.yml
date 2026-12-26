@@ -1,0 +1,153 @@
+name: Lambda Package
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lambda-package:
+    name: Build and validate Lambda package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.13.3'
+
+      - name: Build Lambda deployment ZIP
+        shell: pwsh
+        run: |
+          $PSVersionTable.PSVersion
+          python --version
+          & ./scripts/build_lambda.ps1
+          if (-not (Test-Path -LiteralPath 'build/blackarrow-inventory.zip' -PathType Leaf)) {
+              throw 'Lambda deployment archive was not created.'
+          }
+
+      - name: Verify archive and smoke-test packaged handler
+        shell: bash
+        run: |
+          python -I -S - <<'PY'
+          import hashlib
+          import importlib.metadata as metadata
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+
+          archive = Path('build/blackarrow-inventory.zip').resolve()
+          with ZipFile(archive) as package:
+              entries = package.infolist()
+              names = [entry.filename for entry in entries]
+              if len(names) != len(set(names)):
+                  raise RuntimeError('Duplicate ZIP entries')
+              for name in names:
+                  path = PurePosixPath(name)
+                  if path.is_absolute() or '..' in path.parts or '\\' in name:
+                      raise RuntimeError(f'Unsafe ZIP entry: {name}')
+              if package.testzip() is not None:
+                  raise RuntimeError('ZIP integrity check failed')
+              total_bytes = sum(entry.file_size for entry in entries)
+              if total_bytes > 250 * 1024**2:
+                  raise RuntimeError('Package exceeds 250 MiB uncompressed size limit')
+              with tempfile.TemporaryDirectory(prefix='lambda-smoke-') as directory:
+                  root = Path(directory).resolve()
+                  package.extractall(root)
+                  normalize = lambda name: re.sub(r'[-_.]+', '-', name).lower()
+                  installed = {
+                      normalize(dist.metadata['Name']): dist.version
+                      for dist in metadata.distributions(path=[str(root)])
+                  }
+                  for line in Path('requirements-lambda.txt').read_text().splitlines():
+                      line = line.strip()
+                      if not line or line.startswith('#'):
+                          continue
+                      name, version = line.split('==', 1)
+                      if installed.get(normalize(name)) != version:
+                          raise RuntimeError(f'Packaged dependency mismatch: {name}')
+                      print(f'{name}=={version}: PASSED', flush=True)
+                  smoke = '''
+          import sys
+          from pathlib import Path
+          root = Path(sys.argv[1]).resolve()
+          sys.path.insert(0, str(root))
+          import boto3
+          import botocore
+          from src import lambda_handler
+          for module in (boto3, botocore, lambda_handler):
+              if not Path(module.__file__).resolve().is_relative_to(root):
+                  raise RuntimeError(f'Import outside extracted archive: {module.__name__}')
+          if not callable(lambda_handler.lambda_handler):
+              raise RuntimeError('Lambda handler is not callable')
+          print('Packaged Lambda handler import: PASSED')
+          '''
+                  subprocess.run(
+                      [sys.executable, '-I', '-S', '-c', smoke, str(root)],
+                      cwd=root, check=True,
+                  )
+
+          with archive.open('rb') as stream:
+              digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+          checksum = archive.with_name(archive.name + '.sha256')
+          checksum.write_text(f'{digest}  {archive.name}\n', encoding='utf-8')
+          manifest = {
+              'commit_sha': os.environ['GITHUB_SHA'],
+              'run_id': os.environ['GITHUB_RUN_ID'],
+              'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'python_version': sys.version.split()[0],
+              'target': 'python3.13 / x86_64 / manylinux2014',
+              'archive': archive.name,
+              'sha256': digest,
+              'archive_bytes': archive.stat().st_size,
+              'uncompressed_bytes': total_bytes,
+              'entry_count': len(entries),
+              'handler_import': 'PASSED',
+              'dependencies': installed,
+          }
+          archive.with_name('lambda-build-manifest.json').write_text(
+              json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+          )
+          print(json.dumps(manifest, indent=2, sort_keys=True))
+          PY
+
+      - name: Verify checksum and tracked files
+        shell: bash
+        run: |
+          (cd build && sha256sum --check blackarrow-inventory.zip.sha256)
+          git diff --exit-code HEAD --
+
+      - name: Upload validated Lambda package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: lambda-package
+          path: |
+            build/blackarrow-inventory.zip
+            build/blackarrow-inventory.zip.sha256
+            build/lambda-build-manifest.json
+          if-no-files-found: error
+          retention-days: 14
