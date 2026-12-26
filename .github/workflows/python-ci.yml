@@ -1,0 +1,79 @@
+name: Python CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-quality:
+    name: Python quality gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      PYTHONUNBUFFERED: '1'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.13.3'
+
+      - name: Install development dependencies
+        run: |
+          python --version
+          python -m pip install -r requirements-dev.txt boto3==1.44.23 botocore==1.44.23 ruff==0.17.7
+          python -m pip check
+
+      - name: Check linting and formatting
+        run: |
+          python -m ruff check src scripts
+          python -m ruff format --check src scripts
+
+      - name: Compile Python source and tests
+        run: python -m compileall -q src scripts
+
+      - name: Run regression tests with branch coverage
+        run: |
+          mkdir -p build/coverage/ci
+          python -m coverage run --data-file=build/coverage/ci/.coverage --branch --source=src -m unittest discover -s scripts -p 'test_*.py' -v
+
+      - name: Generate coverage reports
+        id: reports
+        run: |
+          python -m coverage report --data-file=build/coverage/ci/.coverage -m
+          python -m coverage json --data-file=build/coverage/ci/.coverage -o build/coverage/ci/coverage.json
+          python -m coverage xml --data-file=build/coverage/ci/.coverage -o build/coverage/ci/coverage.xml
+          python -m coverage html --data-file=build/coverage/ci/.coverage -d build/coverage/ci/html
+
+      - name: Enforce coverage quality gates
+        run: python scripts/check_coverage.py build/coverage/ci/coverage.json
+
+      - name: Upload coverage evidence
+        if: ${{ !cancelled() && steps.reports.outcome == 'success' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: python-coverage
+          path: |
+            build/coverage/ci/coverage.json
+            build/coverage/ci/coverage.xml
+            build/coverage/ci/html/
+          if-no-files-found: error
+          retention-days: 14
