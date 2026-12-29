@@ -1,24 +1,68 @@
 <p align="center">
-  <img src="assets/black-arrow-cloud.png" alt="Black Arrow Cloud — neon arrow and cloud emblem" width="100%" />
+  <img src="assets/gridhacker-ai-banner.png" alt="Black Arrow GRIDHACKER AI — neon cyber-grid concept banner" width="100%" />
 </p>
 
-# Black Arrow | AWS Resource Inventory & FinOps Automation
+# BLACK ARROW | GRIDHACKER AI
+
+### AWS Cloud Intelligence & Governance Platform
+
+**DISCOVER // ANALYZE // SECURE // AUTOMATE**
+
+*Every resource has a signature. Every configuration leaves a trace. Make nothing invisible on the Grid.*
 
 ![AWS](https://img.shields.io/badge/AWS-Resource%20Inventory-FF9900?logo=amazonwebservices&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![Boto3](https://img.shields.io/badge/SDK-Boto3-FF9900)
-![Terraform](https://img.shields.io/badge/IaC-Terraform%20(deployed)-844FBA?logo=terraform&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions%20(planned)-2088FF?logo=githubactions&logoColor=white)
-![EventBridge Scheduler](https://img.shields.io/badge/Scheduler-Deployed%20%7C%20Daily%20disabled-FF9900)
-![Status](https://img.shields.io/badge/Status-In%20Development-yellow)
+![Terraform](https://img.shields.io/badge/IaC-Terraform%20deployed-844FBA?logo=terraform&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/CI%2FCD-Integrated%20CI%20%7C%20CD%20in%20progress-2088FF?logo=githubactions&logoColor=white)
+![Amazon Bedrock](https://img.shields.io/badge/AI-Amazon%20Bedrock%20planned-7454C8)
 ![Tests](https://img.shields.io/badge/Tests-229%2F229-success)
 ![Coverage](https://img.shields.io/badge/Combined%20Coverage-96.08%25-success)
+![Status](https://img.shields.io/badge/Status-Active%20development-yellow)
+
+> **Concept branding:** GRIDHACKER AI is the proposed evolution of the existing Black Arrow AWS Resource Inventory & FinOps Automation project. The banner illustrates the target product identity, not a claim that AI is deployed. This independent portfolio project is not affiliated with any film franchise or endorsed by AWS or GitHub.
+
+## Status at a glance
+
+**82.4% original roadmap complete | 229 tests passed | 96.08% combined code coverage**
+
+| Component | Last verified status |
+|---|---|
+| Core cloud inventory and reporting | 🟢 Deployed and live validated in a personal AWS lab |
+| Deterministic governance and FinOps | 🟢 Implemented and validated |
+| EventBridge scheduling | 🟢 Controlled one-time execution passed; recurring schedule disabled |
+| GitHub continuous integration | 🟢 Python, Terraform static validation and Lambda packaging passing |
+| AWS OIDC authentication | 🟢 Both plan and apply roles authenticated; manual apply-environment approval tested |
+| Controlled Terraform planning and deployment | 🟡 Phase 15.11B; planning policy proposed, not attached; automated deployment not enabled |
+| GRIDHACKER AI intelligence engine | 🔵 Concept / planned; no model invocation or AI deployment |
+| Production or commercial release | ⚪ Pending |
+
+| Engineering metric | Last verified result |
+|---|---:|
+| Original roadmap phases completed and published | 14 / 17 (82.4%) |
+| Phase 15 milestones completed | 10 / 14 (71.4%) |
+| Phase 15.11 checkpoints completed | 1 / 7 |
+| Automated tests | 229 / 229 |
+| Statement / branch / combined coverage | 97.20% / 91.80% / 96.08% |
+| Collector statement and branch coverage | 100% each (four collectors) |
+| Coverage quality gates | 11 / 11 |
+| Terraform managed resources | 34 (6 bootstrap + 26 application + 2 OIDC) |
+| Required GitHub status checks | 10 |
+| Regional scope of validated scans | 3 selected regions |
+| Reports per completed publication | 11 + completion manifest |
+| Last verified Terraform drift | No changes in the respective observed plans |
+
+These are project milestones and previously observed results, not live telemetry or a measure of production readiness. Status reflects the December 26 development checkpoint, documented December 29, 2026. The original 17-phase roadmap remains the basis of the 82.4% figure; proposed AI phases are tracked separately.
 
 ## Overview
 
-This project in the Black Arrow cloud engineering portfolio establishes a repeatable AWS resource inventory and FinOps analysis platform. It demonstrates Python automation, AWS API integration, resource governance, security assessment and cost visibility, with a deployed Lambda execution path and verified encrypted S3 report publication. The modular Terraform infrastructure includes deployed EventBridge Scheduler automation, separate delivery and execution failure queues, and scoped IAM roles. Both a manual Lambda invocation and a controlled one-time scheduled invocation have passed operational and report-publication verification. The recurring daily schedule remains disabled.
+GRIDHACKER AI is the planned AI-enhanced evolution of Black Arrow's repeatable AWS resource inventory and FinOps analysis platform. The existing application demonstrates Python automation, AWS API integration, resource governance, security configuration assessment and cost visibility. It includes deployed Lambda execution, encrypted S3 report publication, EventBridge Scheduler, separate delivery and execution failure queues, CloudWatch monitoring and scoped IAM roles. A manual Lambda invocation and a controlled one-time scheduled invocation have passed observed execution and publication checks.
 
-> **Project status (December 25, 2026):** Phases 1–13 are complete and published. Phase 14 implementation and final local regression validation are complete: 229 automated tests passed, with 97.20% statement coverage, 91.80% branch coverage and 96.08% combined coverage. All 11 coverage gates passed, including 100% statement and branch coverage for each of the four AWS resource collectors. Phase 14 publication is the final release checkpoint; Phase 15 GitHub Actions CI/CD remains planned. Six bootstrap and 26 application resources are deployed in the authorized lab account. Manual and controlled scheduled invocations have passed observed execution and report-publication checks. The daily schedule remains disabled; deliberate failure delivery and the final late-window observation are not established by the initial scheduled test. This is a personal lab, not a production-certified environment.
+The continuous integration foundation now runs in GitHub Actions. Separate AWS OIDC roles and environment-based approval controls have been validated; actual Terraform planning authorization and controlled deployment workflows remain in development. The permanent daily schedule remains disabled. The application does not automatically remediate discovered resources.
+
+The future intelligence layer is intended to explain verified findings, support cloud inventory questions and help engineers interpret proposed infrastructure changes. No generative AI functionality has been implemented or deployed. This is an advanced functional prototype in an authorized personal development laboratory, not a production-certified or commercially released service.
+
+**Mission:** visibility without compromise; intelligence grounded in evidence; security by design; automation with accountability; least-privilege access; and human-controlled infrastructure changes.
 
 ## Objectives
 
@@ -30,7 +74,8 @@ This project in the Black Arrow cloud engineering portfolio establishes a repeat
 - Generate structured JSON and CSV reports.
 - Reuse the inventory and reporting engine in a Lambda handler with validated S3 report publication.
 - Deploy scheduled inventory automation using Lambda, EventBridge and Terraform.
-- Maintain automated tests and extend validation to GitHub Actions.
+- Maintain automated tests, coverage gates and GitHub Actions CI; finish controlled Terraform planning and deployment.
+- Explore an advisory AI intelligence layer after completion of the original roadmap.
 
 ## Architecture
 
@@ -122,7 +167,10 @@ The Lambda handler and publisher have passed local tests using mocked inventory 
 | Monitoring | Amazon CloudWatch | Log delivery, 30-day retention and three alarm configurations verified |
 | Automated testing | Python unittest, mocks and Botocore Stubber | 229 discovered tests passed; all four collectors fully covered |
 | Coverage enforcement | Coverage.py and `scripts/check_coverage.py` | 11/11 local quality gates passed |
-| CI/CD automation | GitHub Actions | Planned |
+| Continuous integration | GitHub Actions | Python, Terraform static checks and Lambda packaging validated |
+| Cloud identity for CI/CD | GitHub OIDC and AWS STS | Both authentication roles validated; planning permissions pending |
+| Controlled deployment | Terraform and GitHub environments | In development; no CI apply enabled |
+| Generative AI | Amazon Bedrock (proposed) | Concept only; not implemented |
 | Version control | Git and GitHub | Implemented |
 
 ## Inventory scope and configuration
@@ -153,13 +201,18 @@ Required tags: `Name`, `Environment`, `Owner`, `CostCenter`. Missing or blank va
 
 ## Repository structure
 
-Repository layout, including Phase 13 scheduling and verification utilities, Phase 14 tests and coverage enforcement, and planned CI/CD:
+Repository layout, including Phase 13 scheduling, Phase 14 tests, Phase 15 CI and the new branding asset supplied with this documentation update:
 
 ```text
 blackarrow-inventory-project/
 ├── assets/
-│   └── black-arrow-cloud.png
-├── .github/workflows/       # Planned CI/CD pipelines
+│   ├── black-arrow-cloud.png
+│   └── gridhacker-ai-banner.png  # Concept branding
+├── .github/workflows/
+│   ├── python-ci.yml
+│   ├── terraform-ci.yml
+│   ├── lambda-package.yml
+│   └── aws-oidc-validation.yml
 ├── src/
 │   ├── __init__.py
 │   ├── config.py
@@ -188,6 +241,7 @@ blackarrow-inventory-project/
 ├── terraform/
 │   ├── README.md           # Infrastructure and scheduling documentation
 │   ├── bootstrap/         # Separate local-state root
+│   ├── github-oidc/       # Separate OIDC administration state
 │   ├── modules/
 │   │   ├── iam/
 │   │   ├── lambda/
@@ -241,7 +295,7 @@ blackarrow-inventory-project/
 - Authorized AWS lab account and credentials for read-only EC2, EBS, RDS and S3 discovery, including `ec2:DescribeRegions` for multi-region mode.
 - Python 3.13, AWS CLI v2, Git and PowerShell.
 - Visual Studio Code or another Python editor.
-- Terraform CLI (validated with 1.17.3 and AWS provider 6.75.0); GitHub Actions access for the future CI/CD phase.
+- Terraform CLI (validated with 1.17.3 and AWS provider 6.75.0); GitHub Actions access for CI and authorized future deployment workflows.
 - MFA and billing alerts for the lab account.
 
 ## Deployment guide
@@ -418,20 +472,56 @@ If verification is incomplete, the read-only diagnostic utility can inspect the 
 
 The verifier correlates the isolated observation window with Lambda system logs, application completion, published coverage reports, exact manifest references, object metadata, aggregate metrics and approximate failure queue counts. See [Phase 13 scheduling documentation](docs/phase13-eventbridge-scheduling.md) for the sanitized results and limitations.
 
-### 9. Configure CI/CD (planned)
+### 9. Secure CI/CD — Phase 15 (in progress)
 
 ```mermaid
-flowchart LR
-    A[Pull request] --> B[Ruff and syntax checks]
-    B --> C[Automated tests]
-    C --> Q[Coverage quality gates]
-    Q --> D[Terraform validation and plan]
-    D --> E[Review and approval]
-    E --> F[OIDC authentication and deployment]
-    F --> G[Acceptance tests]
+flowchart TD
+    PR[Pull request or feature push] --> PY[Python lint, tests and coverage gates]
+    PR --> TF[Terraform format and static validation]
+    PR --> ZIP[Lambda ZIP build and integrity checks]
+    PY --> G[Protected main branch]
+    TF --> G
+    ZIP --> G
+    G --> O[Manual OIDC validation]
+    O --> P[dev-plan environment: authentication verified]
+    O --> A[dev-apply environment: manual approval and authentication verified]
+    P -. planned .-> PLAN[Restricted Terraform plan]
+    PLAN -. planned .-> REVIEW[Review immutable plan and artifact]
+    REVIEW -. planned .-> APPLY[Explicitly approved Terraform apply]
+    APPLY -. planned .-> ACCEPT[Acceptance tests]
 ```
 
-Phase 15 will integrate the locally validated test and coverage commands below into GitHub Actions. Use short-lived OIDC credentials for authorized cloud operations, reviewed deployment plans and scoped IAM permissions. Local lint, tests and coverage do not require AWS credentials. Pin action versions and never commit credentials, Terraform state, saved plans or live inventory reports.
+Solid paths depict implemented validation; dotted paths are proposed deployment stages, not enabled workflows.
+
+| Workflow | Verified scope |
+|---|---|
+| `python-ci.yml` | Dependency integrity, Ruff, compilation, 229 tests, 11 coverage gates, coverage evidence |
+| `terraform-ci.yml` | Format, backend-disabled initialization and validation of three roots and five modules; readonly root lockfiles; no cloud authentication |
+| `lambda-package.yml` | Linux CI ZIP build targeting Python 3.13/x86_64, seven pinned dependencies, archive checks, isolated imports and SHA-256 manifest |
+| `aws-oidc-validation.yml` | Manual main-branch environment dispatch, short-lived credentials, account/session checks and selected negative authorization tests |
+
+The protected `main` branch requires pull requests and ten GitHub Actions status checks. Both `dev-plan` and `dev-apply` environments are restricted to `main`; the apply environment requires manual reviewer approval. The solo-project approval gate permits self-review and is not independent separation of duties. OIDC roles use exact environment-specific trust subjects and short-lived sessions. Neither role had attached managed policies or inline identity policies at the last verified checkpoint. Both authentication workflows passed; a selected IAM listing operation was denied for each role. This does not establish exhaustive permission isolation.
+
+The OIDC administration root uses a separate remote-state key, `security/github-oidc/terraform.tfstate`. Keep this root under authorized human administration. The planning IAM policy is the next implementation task (Phase 15.11B); no additional planning or deployment privileges have been confirmed. State key separation alone is not an access-control boundary.
+
+CI builds are validated artifacts, not deployed packages. The CI ZIP hash differs from the existing deployed package; no reproducible byte-for-byte build guarantee is claimed. Review package identity before live planning. Never publish credentials, raw Terraform state, saved plans, JSON plans, live inventory data or sensitive logs in this public repository. Apply requires an explicitly authorized, reviewed plan tied to its approved source and artifact.
+
+#### Last verified CI/CD evidence — December 26, 2026
+
+| Evidence | Result |
+|---|---|
+| Phase 14 publication | Merged to `main` (`776b24a`) |
+| CI foundation, OIDC root, validation workflow | Three protected PRs merged |
+| Latest verified main Python / Terraform / Lambda CI | Success |
+| Terraform static validation targets | 8 (3 roots, 5 modules) |
+| OIDC IAM root initial deployment | 2 added, 0 changed, 0 destroyed |
+| OIDC root post-deployment drift | No changes |
+| Plan / apply OIDC authentication | Both successful |
+| Apply environment approval gate | Pending approval observed; subsequent validation succeeded |
+| Application state assessment | 26 managed resources and 5 data sources |
+| Live CI Terraform plan / apply | Not yet implemented or validated |
+
+Offline CI does not access AWS. Authentication validation does not execute Terraform or mutate application infrastructure.
 
 ## RDS inventory and database governance
 
@@ -589,7 +679,7 @@ python -m coverage xml --data-file=build/coverage/phase14-12/.coverage -o build/
 python -m coverage html --data-file=build/coverage/phase14-12/.coverage -d build/coverage/phase14-12/html
 ```
 
-Coverage data and generated reports are ignored under `build/`. The XML report and gate script are available for future CI integration; no GitHub Actions workflow is claimed to be implemented in this phase.
+Coverage data and generated reports are ignored under `build/`. The XML report and gate script were produced in Phase 14 and subsequently integrated into the Phase 15 Python CI workflow.
 
 ### Measured results
 
@@ -660,6 +750,8 @@ The infrastructure implementation separates the remote-state bootstrap from the 
 | `scheduler` | Schedule group and daily schedule, dedicated IAM role/policy, two SQS queues and policies, Lambda failure policy and async configuration | 10 |
 | **Application total** | | **26** |
 | **Total including bootstrap** | | **32** |
+| Separate OIDC administration root (Phase 15) | Two authentication roles | 2 |
+| **Total managed across three roots** | | **34** |
 
 ### Remote state and security
 
@@ -691,7 +783,7 @@ The infrastructure implementation separates the remote-state bootstrap from the 
 
 Validation date: December 23, 2026. The artifact was built with Python 3.13 and packages Boto3 1.44.23, Botocore 1.44.23 and their pinned dependencies. The smoke test verified imports from the extracted ZIP and the public CA certificate bundle without invoking the handler or accessing AWS. Filename checks are not a comprehensive secret scan.
 
-The original 16 application resources and six bootstrap resources were deployed in Phase 12. Phase 13 added ten application resources, bringing the current total to 32. Live Lambda behavior, selected IAM authorization tests, report delivery and alarm configuration have been verified. The protected bootstrap backup was user-confirmed as part of deployment authorization; no backup contents are published. EventBridge Scheduler is deployed; SNS notifications are not configured.
+The original 16 application resources and six bootstrap resources were deployed in Phase 12. Phase 13 added ten application resources, bringing the bootstrap/application subtotal to 32. Phase 15 added two authentication roles in a separate root, bringing the last verified managed-resource total to 34; data sources are excluded. Live Lambda behavior, selected IAM authorization tests, report delivery and alarm configuration have been verified. The protected bootstrap backup was user-confirmed as part of deployment authorization; no backup contents are published. EventBridge Scheduler is deployed; SNS notifications are not configured.
 
 See [Terraform infrastructure documentation](terraform/README.md) for the detailed module configuration and deployment preparation.
 
@@ -729,7 +821,7 @@ The daily schedule remains disabled by default (`scheduler_enabled = false`). En
 | Report delivery | Manifest-last publication verified using mocks and manual and scheduled live report sets |
 | Failure handling | Separate encrypted Scheduler DLQ and Lambda failure destination; configuration verified |
 | Monitoring | CloudWatch log delivery, retention and alarm configuration verified |
-| CI/CD | OIDC and automated validation planned |
+| CI/CD | CI checks and OIDC authentication validated; least-privilege plan/apply permissions and deployment workflows pending |
 
 ## Required IAM permissions
 
@@ -869,7 +961,10 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] Expand mocked AWS API tests at the individual collector level.
 - [x] Validate 229 automated tests, including pagination, authentication, throttling and endpoint failure cases.
 - [x] Measure statement and branch coverage and enforce 11 coverage gates locally.
-- [ ] GitHub Actions validation pipeline implemented.
+- [x] GitHub Actions Python, Terraform static validation and Lambda package workflows implemented.
+- [x] GitHub-to-AWS OIDC authentication and manual apply-environment approval validated.
+- [ ] Least-privilege plan authorization and controlled CI Terraform plan validated.
+- [ ] Controlled deployment workflow and acceptance/failure checks completed.
 - [x] Local Lambda integration and mocked S3 publication validated.
 - [x] First end-to-end live AWS Lambda execution and report delivery validated; broader Phase 16 acceptance tests remain planned.
 - [ ] Final architecture documentation completed.
@@ -877,7 +972,7 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 
 ## Cost management
 
-Local collector execution and mocked serverless tests do not provision AWS infrastructure. The deployed bootstrap bucket can incur storage and request charges. The deployed application incurs Lambda execution, S3 storage and request, CloudWatch logging and alarm charges as applicable. Scheduling and two SQS failure queues are deployed, but the recurring schedule remains disabled. Scheduler invocations and SQS requests may incur charges depending on usage and applicable allowances. Actual account billing has not yet been reconciled. Existing resources continue to incur their normal charges; API requests may also incur charges where applicable. EBS estimates use configurable illustrative `us-east-1` storage rates, not live billing data. Other regions and unconfigured volume types are reported as unpriced. The example rates below are illustrative; verify active rates in `src/config.py` before relying on estimates.
+Local collector execution and mocked serverless tests do not provision AWS infrastructure. The deployed bootstrap bucket can incur storage and request charges. The deployed application incurs Lambda execution, S3 storage and request, CloudWatch logging and alarm charges as applicable. Scheduling and two SQS failure queues are deployed, but the recurring schedule remains disabled. Scheduler invocations and SQS requests may incur charges depending on usage and applicable allowances. Actual account billing has not yet been reconciled. The proposed AI extension is not deployed and would introduce additional model inference and related service costs; define token limits, usage alarms and a budget before enabling inference. Existing resources continue to incur their normal charges; API requests may also incur charges where applicable. EBS estimates use configurable illustrative `us-east-1` storage rates, not live billing data. Other regions and unconfigured volume types are reported as unpriced. The example rates below are illustrative; verify active rates in `src/config.py` before relying on estimates.
 
 | Example volume type | Assumed USD per GB-month |
 |---|---:|
@@ -913,16 +1008,41 @@ After serverless deployment, disable any schedule and review a Terraform destruc
 - [x] Phase 11 — Terraform infrastructure (merged and published)
 - [x] Phase 12 — AWS deployment (live validation and publication complete)
 - [x] Phase 13 — EventBridge scheduled automation (merged and published; daily schedule disabled)
-- [x] Phase 14 — Expanded automated unit testing and collector-level coverage (implementation and final local validation complete)
-- [ ] Phase 15 — GitHub Actions CI/CD pipeline
+- [x] Phase 14 — Expanded automated unit testing and collector-level coverage (merged and published)
+- [ ] Phase 15 — GitHub Actions CI/CD pipeline (10/14 milestones complete; Phase 15.11B next)
 - [ ] Phase 16 — Deployment validation
 - [ ] Phase 17 — Final architecture documentation and portfolio evidence
 
 Future enhancements: multi-account inventory, AWS Organizations integration, AWS Cost Explorer integration, AWS Pricing API integration, RDS cluster-level governance, S3 Storage Lens integration, automated notifications and centralized FinOps dashboards.
 
+## GRIDHACKER AI — proposed expansion (Phases 18–23)
+
+The AI roadmap is an optional extension to the original 17-phase project. No AI code, IAM grants, infrastructure, model invocation or evaluation results are claimed. Keep the existing deterministic inventory and governance engine authoritative; AI-generated recommendations would be advisory, not verified facts or deployment approvals.
+
+```mermaid
+flowchart TD
+    INV[Existing inventory and deterministic analysis] --> S3[Existing completed report sets in private S3]
+    S3 -. proposed .-> SAN[Separate AI analysis component: scoped retrieval and data sanitization]
+    SAN -. proposed .-> BR[Amazon Bedrock foundation model]
+    BR -. proposed .-> VAL[Output validation and evidence references]
+    VAL -. proposed .-> OUT[Advisory summaries and inventory questions]
+    VAL -. proposed .-> HUMAN[Human review of proposed changes]
+```
+
+| Phase | Proposed objective | Status |
+|---|---|---|
+| 18 | Bedrock integration and dedicated AI identity/configuration | Concept |
+| 19 | Executive summaries and evidence-grounded governance/FinOps explanations | Concept |
+| 20 | Natural-language inventory assistant and scoped report retrieval | Concept |
+| 21 | AI-assisted DevSecOps and sanitized Terraform plan interpretation | Concept |
+| 22 | AI security, guardrails, evaluations, observability and spending controls | Concept |
+| 23 | AI dashboard, controlled deployment and portfolio demonstration | Concept |
+
+Design boundaries: process only authorized report sets, distinguish publication completeness from scan success, minimize sensitive input, treat report content as untrusted, validate model output against source evidence, and require human authorization for any infrastructure change. The model would not hold deployment credentials, override CI gates or autonomously execute remediation. Model selection, retrieval architecture, costs and evaluation criteria remain subject to design and testing. Proprietary invention details, if any, are outside this public roadmap and should be reviewed separately before disclosure.
+
 ## Implementation progress
 
-Implementation and validation milestone: **14 of 17 phases (82.4%)**. Phase 13 has been merged and published; Phase 14 has passed final local validation, with GitHub publication as its final release checkpoint. Publication-confirmed progress before the Phase 14 merge is 13 of 17 (76.5%). These counts measure project milestones, not production readiness.
+Implementation and publication milestone: **14 of 17 original phases (82.4%)**. Phase 15 is in progress with 10 of 14 milestones complete (71.4%). The proposed AI expansion (Phases 18–23) is tracked separately and is not included in the original progress denominator. These counts measure project milestones, not production readiness.
 
 ![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-82%25-FF1A1A?style=for-the-badge)
 ![Collectors](https://img.shields.io/badge/Collectors-4%20of%204-success?style=for-the-badge)
@@ -965,8 +1085,8 @@ Account-wide S3 discovery returned resources outside the selected regional scope
 | Lambda handler and S3 report publisher | Deployed; first live invocation and publication verified |
 | Terraform, IAM and CloudWatch | Deployed; live security and monitoring verified |
 | EventBridge Scheduler | Deployed; controlled scheduled execution verified; daily disabled |
-| Automated testing | 229 tests passed; 11 coverage gates passed locally |
-| GitHub Actions CI/CD | Planned |
+| Automated testing | 229 tests passed; 11 coverage gates passed locally and in CI |
+| GitHub Actions CI/CD | CI and OIDC validation implemented; controlled planning and deployment in progress |
 
 ### Local serverless validation — December 23, 2026
 
@@ -1035,13 +1155,26 @@ This is one successful manual execution in the current lab, not a load test or a
 
 The initial verifier incorrectly required individual collector completion logs. The application SUCCESS message was present, but the individual completion messages were not observed. The corrected verifier confirmed the exact ten collector records using `scan_coverage.csv`, overall schema and status using `scan_coverage.json`, and validated the manifest, object encryption and content types. No application, Lambda package or Terraform changes were required. The reason for missing individual collector log messages was not established.
 
-The initial successful observation ended at 23:54:39 UTC, before the full retry window elapsed. Correlation is by isolated test window, not by an application-logged schedule ARN. Metrics are aggregate; absent error datapoints are not measured zeros. Approximate queue counts do not establish failure-delivery behavior. Deliberate failure tests and a final late-window observation remain pending. These results establish one successful scheduled execution, not continuous production reliability or all-service inventory coverage.
+The initial successful observation ended at 23:54:39 UTC, before the full retry window elapsed. A follow-up verification through approximately 01:47 UTC on December 26 passed with the full configured retry observation window elapsed (approximately 125 minutes after the scheduled time). It still observed one Scheduler attempt and one Lambda invocation, one completed report set, no measured Lambda errors, throttles or asynchronous drops, and zero approximate queue counts. Correlation is by isolated test window, not by an application-logged schedule ARN. Metrics are aggregate; absent error datapoints are not measured zeros. Approximate queue counts do not establish failure-delivery behavior. Deliberate failure delivery and retry idempotency tests remain pending. These results establish one successful scheduled execution, not continuous production reliability or all-service inventory coverage.
 
 ### Next milestone
 
-Complete the Phase 14 staged review and GitHub publication, then begin Phase 15 GitHub Actions CI/CD integration using the validated offline checks and coverage gate. Keep daily execution disabled unless explicitly authorized. Preserve manual invocation as a diagnostic path, complete the outstanding late-window observation and address retry and partial-result monitoring limitations before enabling recurring execution.
+Resume **Phase 15.11B — Least-privilege Terraform planning policy** on `feature/github-terraform-plan`. Phase 15.11A resource assessment is complete (31 state entries, including 26 managed resources and five data sources). Implement and validate the proposed policy under the separate OIDC administration root before granting any live planning permissions. Then complete controlled plan execution, package integrity, authorization tests, manual deployment controls and Phase 15 documentation. Keep recurring inventory disabled unless explicitly authorized. Complete Phases 16–17 before beginning the proposed AI roadmap.
 
-**Last updated:** December 25, 2026.
+**Last updated:** December 29, 2026 (documentation; last verified engineering checkpoint December 26, 2026).
+
+```text
+CORE SYSTEM ............ OPERATIONAL (LAB)
+CLOUD INVENTORY ........ VALIDATED
+GOVERNANCE / FINOPS .... VALIDATED
+CONTINUOUS INTEGRATION . VALIDATED
+OIDC AUTHENTICATION .... VALIDATED
+CONTROLLED DEPLOYMENT .. IN DEVELOPMENT
+AI INTELLIGENCE ........ PLANNED
+PRODUCTION RELEASE ..... PENDING
+```
+
+**BLACK ARROW CLOUD TECHNOLOGIES** — *The Grid is vast. Make nothing invisible.*
 
 ## References
 
@@ -1055,6 +1188,7 @@ Complete the Phase 14 staged review and GitHub publication, then begin Phase 15 
 - [Amazon SQS](https://docs.aws.amazon.com/sqs/)
 - [Terraform AWS provider](https://registry.terraform.io/providers/hashicorp/aws/latest/docs)
 - [GitHub Actions OIDC](https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/about-security-hardening-with-openid-connect)
+- [Amazon Bedrock documentation — proposed integration](https://docs.aws.amazon.com/bedrock/)
 
 ## Author
 
