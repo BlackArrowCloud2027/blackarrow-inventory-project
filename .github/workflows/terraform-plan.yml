@@ -1,0 +1,306 @@
+name: Terraform Plan (Baseline)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: blackarrow-terraform-dev
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify authorized execution context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require protected main branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == 'refs/heads/main' && "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]] || {
+            echo '::error::Unauthorized execution context.'
+            exit 1
+          }
+          echo 'Execution context: PASSED'
+
+  plan:
+    name: Generate sanitized development baseline plan
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev-plan
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      AWS_PAGER: ''
+      ROLE_NAME: blackarrow-github-terraform-plan-role
+      SESSION_NAME: blackarrow-${{ github.run_id }}-${{ github.run_attempt }}
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      TF_WORKSPACE: default
+      TF_LOG: 'OFF'
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Terraform CLI
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+
+      - name: Verify environment configuration
+        shell: bash
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          STATE_BUCKET: ${{ secrets.AWS_TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ || ! "$STATE_BUCKET" =~ ^blackarrow-inventory-tfstate-[a-z0-9-]+$ ]]; then
+            echo '::error::Missing or invalid environment configuration.'
+            exit 1
+          fi
+          echo 'Environment configuration: PASSED'
+
+      - name: Authenticate using restricted planning role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ env.ROLE_NAME }}
+          aws-region: us-east-1
+          audience: sts.amazonaws.com
+          role-session-name: ${{ env.SESSION_NAME }}
+          role-duration-seconds: 900
+          allowed-account-ids: ${{ secrets.AWS_ACCOUNT_ID }}
+          mask-aws-account-id: true
+          unset-current-credentials: true
+          use-existing-credentials: false
+
+      - name: Verify identity, package and locked baseline plan
+        shell: bash
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          STATE_BUCKET: ${{ secrets.AWS_TF_STATE_BUCKET }}
+          TF_VAR_expected_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I -S - <<'PY'
+          import base64
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tempfile
+          from urllib.parse import urlsplit
+          from urllib.request import build_opener, HTTPRedirectHandler
+          import zipfile
+
+          stage = 'preflight'
+          root = Path(os.environ['GITHUB_WORKSPACE']).resolve()
+          archive = root / 'build' / 'blackarrow-inventory.zip'
+          tf = ['terraform', '-chdir=' + str(root / 'terraform/environments/dev')]
+          aws = ['aws', '--no-cli-pager', '--region', 'us-east-1']
+          account = os.environ['AWS_ACCOUNT_ID']
+          bucket = os.environ['STATE_BUCKET']
+          arn = f'arn:aws:lambda:us-east-1:{account}:function:blackarrow-inventory-dev'
+          created_archive = False
+
+          class ValidationError(Exception):
+              pass
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          def require(condition, message):
+              if not condition:
+                  raise ValidationError(message)
+
+          def run(command, accepted=(0,), timeout=180):
+              result = subprocess.run(command, cwd=root, capture_output=True,
+                                      text=True, timeout=timeout, check=False)
+              if result.returncode not in accepted:
+                  # Never echo command arguments, stdout or stderr. Diagnostics
+                  # may include identifiers, resource data or presigned URLs.
+                  diagnostic = (result.stdout + result.stderr).lower()
+                  category = 'command failed'
+                  if 'accessdenied' in diagnostic or 'access denied' in diagnostic or 'status code: 403' in diagnostic:
+                      category = 'authorization denied'
+                  elif 'error acquiring the state lock' in diagnostic:
+                      category = 'state lock unavailable'
+                  elif 'expiredtoken' in diagnostic or 'expired token' in diagnostic:
+                      category = 'credentials expired'
+                  raise ValidationError(category)
+              return result
+
+          def read_json(command):
+              return json.loads(run(command).stdout)
+
+          def lambda_state_hash(state):
+              matches = [instance['attributes'] for resource in state['resources']
+                         if resource.get('mode') == 'managed'
+                         and resource.get('module') == 'module.lambda'
+                         and resource.get('type') == 'aws_lambda_function'
+                         for instance in resource['instances']]
+              require(len(matches) == 1, 'expected exactly one managed inventory Lambda')
+              attrs = matches[0]
+              require(attrs.get('arn') == arn, 'state Lambda identity mismatch')
+              digest = attrs.get('source_code_hash')
+              require(isinstance(digest, str) and len(base64.b64decode(digest, validate=True)) == 32,
+                      'missing or invalid state package hash')
+              return digest
+
+          try:
+              require(os.environ.get('RUNNER_DEBUG') != '1', 'disable runner debug logging')
+              require(not any(key.startswith('TF_CLI_ARGS') or key.startswith('TF_LOG_')
+                              for key in os.environ), 'unexpected Terraform command or log override')
+              require(not archive.exists(), 'deployment archive already exists; refusing overwrite')
+              stage = 'AWS identity'
+              identity = read_json(aws + ['sts', 'get-caller-identity', '--output', 'json'])
+              expected = f"arn:aws:sts::{account}:assumed-role/{os.environ['ROLE_NAME']}/{os.environ['SESSION_NAME']}"
+              require(identity['Account'] == account and identity['Arn'] == expected
+                      and bool(os.environ.get('AWS_SESSION_TOKEN')), 'unexpected AWS session')
+              print('Temporary planning identity: PASSED', flush=True)
+
+              with tempfile.TemporaryDirectory(prefix='blackarrow-plan-', dir=os.environ['RUNNER_TEMP']) as tmp:
+                  private = Path(tmp)
+                  os.environ['TF_DATA_DIR'] = str(private / 'terraform-data')
+                  backend = private / 'backend.tfbackend'
+                  backend.write_text(f'bucket = {json.dumps(bucket)}\nallowed_account_ids = [{json.dumps(account)}]\n', encoding='utf-8')
+                  stage = 'Terraform initialization'
+                  version = read_json(tf + ['version', '-json'])
+                  require(version['terraform_version'] == '1.17.3', 'unexpected Terraform version')
+                  run(tf + ['init', '-input=false', '-no-color', '-lockfile=readonly',
+                            '-backend-config=' + str(backend)], timeout=240)
+                  require(run(tf + ['workspace', 'show']).stdout.strip() == 'default', 'unexpected workspace')
+                  print('Remote backend and default workspace: PASSED', flush=True)
+
+                  stage = 'Read expected deployment hash from state'
+                  state = read_json(tf + ['state', 'pull'])
+                  expected_hash = lambda_state_hash(state)
+                  del state
+
+                  stage = 'Retrieve deployed Lambda package metadata'
+                  query = '{Arn:Configuration.FunctionArn,Type:Configuration.PackageType,Hash:Configuration.CodeSha256,Size:Configuration.CodeSize,Location:Code.Location}'
+                  code = read_json(aws + ['lambda', 'get-function', '--function-name', 'blackarrow-inventory-dev',
+                                          '--query', query, '--output', 'json'])
+                  require(code['Arn'] == arn and code['Type'] == 'Zip', 'unexpected Lambda package identity or type')
+                  require(code['Hash'] == expected_hash, 'deployed package differs from recorded Terraform hash')
+                  size = code['Size']
+                  require(type(size) is int and 0 < size <= 100 * 1024**2, 'unexpected ZIP size')
+                  url = urlsplit(code['Location'])
+                  require(url.scheme == 'https' and url.hostname and url.hostname.endswith('.amazonaws.com')
+                          and not url.username and not url.password and url.port in (None, 443), 'unexpected download endpoint')
+                  stage = 'Download and verify baseline ZIP'
+                  archive.parent.mkdir(parents=True, exist_ok=True)
+                  digest = hashlib.sha256()
+                  total = 0
+                  with build_opener(NoRedirect()).open(code['Location'], timeout=60) as response, archive.open('xb') as out:
+                      created_archive = True
+                      while chunk := response.read(1024 * 1024):
+                          total += len(chunk)
+                          require(total <= size, 'download exceeded expected size')
+                          digest.update(chunk)
+                          out.write(chunk)
+                  require(total == size and base64.b64encode(digest.digest()).decode() == expected_hash,
+                          'downloaded ZIP hash or size mismatch')
+                  del code
+                  with zipfile.ZipFile(archive) as package:
+                      require(sum(item.file_size for item in package.infolist()) <= 250 * 1024**2,
+                              'ZIP exceeds inspection size limit')
+                      require(package.testzip() is None, 'ZIP integrity failure')
+                  print('Deployed ZIP / Lambda hash / Terraform state hash: MATCH', flush=True)
+
+                  stage = 'Terraform validation and locked plan'
+                  run(tf + ['validate', '-no-color'])
+                  plan_path = private / 'baseline.tfplan'
+                  result = run(tf + ['plan', '-input=false', '-no-color', '-detailed-exitcode',
+                                     '-lock=true', '-lock-timeout=60s', '-refresh=true',
+                                     '-var=scheduler_enabled=false', '-out=' + str(plan_path)],
+                               accepted=(0, 2), timeout=420)
+                  plan_exit = result.returncode
+                  del result
+                  stage = 'Verify baseline stability and summarize plan'
+                  # Check live code again to catch changes during the planning window.
+                  live_hash = run(aws + ['lambda', 'get-function-configuration', '--function-name',
+                                          'blackarrow-inventory-dev', '--query', 'CodeSha256', '--output', 'text']).stdout.strip()
+                  require(live_hash == expected_hash, 'deployed code changed during planning')
+                  require(lambda_state_hash(read_json(tf + ['state', 'pull'])) == expected_hash,
+                          'recorded package changed during planning')
+                  plan = read_json(tf + ['show', '-json', str(plan_path)])
+                  require(not plan.get('errored', False) and plan.get('complete', True), 'incomplete or errored plan')
+                  counts = dict(add=0, change=0, destroy=0, replace=0, other=0)
+                  changes = [entry for entry in plan.get('resource_changes', []) if entry.get('mode') == 'managed']
+                  for entry in changes:
+                      actions = entry['change']['actions']
+                      if actions == ['no-op']:
+                          continue
+                      if actions == ['create']:
+                          counts['add'] += 1
+                      elif actions == ['update']:
+                          counts['change'] += 1
+                      elif actions == ['delete']:
+                          counts['destroy'] += 1
+                      elif set(actions) == {'create', 'delete'} and len(actions) == 2:
+                          counts['add'] += 1
+                          counts['destroy'] += 1
+                          counts['replace'] += 1
+                      else:
+                          counts['other'] += 1
+                  output_changes = sum(value['actions'] != ['no-op'] for value in plan.get('output_changes', {}).values())
+                  drift = sum(entry['change']['actions'] != ['no-op'] for entry in plan.get('resource_drift', [])
+                              if entry.get('mode') == 'managed')
+                  lambda_updates = [entry for entry in changes if entry.get('module_address') == 'module.lambda'
+                                    and entry.get('type') == 'aws_lambda_function' and entry['change']['actions'] != ['no-op']]
+                  path_changed = any(entry['change'].get('before', {}).get('filename') !=
+                                     entry['change'].get('after', {}).get('filename')
+                                     for entry in lambda_updates if isinstance(entry['change'].get('before'), dict)
+                                     and isinstance(entry['change'].get('after'), dict))
+                  hash_changed = any(entry['change'].get('before', {}).get('source_code_hash') !=
+                                     entry['change'].get('after', {}).get('source_code_hash')
+                                     for entry in lambda_updates if isinstance(entry['change'].get('before'), dict)
+                                     and isinstance(entry['change'].get('after'), dict))
+                  lines = [
+                      '## GRIDHACKER AI — Development baseline plan', '',
+                      f'- Terraform exit code: {plan_exit}',
+                      f"- Add: {counts['add']}; change: {counts['change']}; destroy: {counts['destroy']}",
+                      f"- Replacements (included in add/destroy): {counts['replace']}",
+                      f"- Other managed-resource actions: {counts['other']}",
+                      f'- Managed resource drift entries: {drift}',
+                      f'- Root output changes: {output_changes}',
+                      f'- Lambda proposed changes: {len(lambda_updates)}',
+                      f'- Lambda filename difference detected: {"yes" if path_changed else "no"}',
+                      f'- Lambda source hash difference detected: {"yes" if hash_changed else "no"}',
+                      '- Baseline package hash checks: PASSED',
+                      '- Apply: NOT PERFORMED',
+                      '- Raw plan and state: NOT UPLOADED', '',
+                      'Any proposed change requires review; identical ZIP bytes do not guarantee a no-op plan.',
+                  ]
+                  summary = '\n'.join(lines) + '\n'
+                  with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
+                      output.write(summary)
+                  print(summary, flush=True)
+                  require(counts['other'] == 0, 'unrecognized managed-resource plan action')
+                  require(run(['git', 'diff', '--exit-code']).returncode == 0, 'tracked files changed')
+          except ValidationError as error:
+              print(f'::error::Baseline plan stopped at {stage}: {error}', flush=True)
+              raise SystemExit(1) from None
+          except Exception:
+              # Do not print exception details: they may include private data.
+              print(f'::error::Baseline plan stopped at {stage}: unexpected failure (details suppressed).', flush=True)
+              raise SystemExit(1) from None
+          finally:
+              if created_archive:
+                  archive.unlink(missing_ok=True)
+          PY
