@@ -1,9 +1,8 @@
 locals {
   function_name = "${var.project_name}-${var.environment}"
 
-  deployment_package_path = abspath(
-    "${path.root}/../../../build/blackarrow-inventory.zip"
-  )
+  deployment_package_path = "../../../build/blackarrow-inventory.zip"
+
 
   duration_threshold_ms = var.lambda_timeout * 1000 * 0.8
 
