@@ -1,0 +1,32 @@
+name: Terraform Deployment Identity Check
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: blackarrow-terraform-dev
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Validate identity-check context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require main-branch manual dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == 'BlackArrowCloud2027/blackarrow-inventory-project' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/main' ]]
+          [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]
+          echo 'PASS: Authorized identity-check context'
+
+  identity:
+    name: Call pinned deployment identity probe
+    needs: preflight
+    permissions:
+      id-token: write
+    uses: BlackArrowCloud2027/blackarrow-inventory-project/.github/workflows/terraform-deploy-identity-probe.yml@d16f4a7b849690c5afe26dab691b84ccecb3ee96
