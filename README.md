@@ -33,32 +33,32 @@
 | EventBridge scheduling | 🟢 Controlled one-time execution passed; recurring schedule disabled |
 | GitHub continuous integration | 🟢 Python, Terraform static validation and Lambda packaging passing |
 | AWS OIDC authentication | 🟢 Both plan and apply roles authenticated; manual apply-environment approval tested |
-| Controlled Terraform planning and deployment | 🟡 Phase 15.11B; planning policy proposed, not attached; automated deployment not enabled |
+| Controlled Terraform planning and deployment | 🟢 Controlled planning and tested isolation validated; deployment approval design next; no CI apply |
 | GRIDHACKER AI intelligence engine | 🔵 Concept / planned; no model invocation or AI deployment |
 | Production or commercial release | ⚪ Pending |
 
 | Engineering metric | Last verified result |
 |---|---:|
 | Original roadmap phases completed and published | 14 / 17 (82.4%) |
-| Phase 15 milestones completed | 10 / 14 (71.4%) |
-| Phase 15.11 checkpoints completed | 1 / 7 |
+| Phase 15 milestones completed | 11 / 14 (78.6%) after this documentation is merged |
+| Phase 15.11 checkpoints completed | 7 / 7 after publication |
 | Automated tests | 229 / 229 |
 | Statement / branch / combined coverage | 97.20% / 91.80% / 96.08% |
 | Collector statement and branch coverage | 100% each (four collectors) |
 | Coverage quality gates | 11 / 11 |
-| Terraform managed resources | 34 (6 bootstrap + 26 application + 2 OIDC) |
+| Terraform managed resources | 35 (6 bootstrap + 26 application + 3 OIDC) |
 | Required GitHub status checks | 10 |
 | Regional scope of validated scans | 3 selected regions |
 | Reports per completed publication | 11 + completion manifest |
 | Last verified Terraform drift | No changes in the respective observed plans |
 
-These are project milestones and previously observed results, not live telemetry or a measure of production readiness. Status reflects the December 26 development checkpoint, documented December 29, 2026. The original 17-phase roadmap remains the basis of the 82.4% figure; proposed AI phases are tracked separately.
+These are project milestones and previously observed results, not live telemetry or a measure of production readiness. Status reflects the December 29, 2026 engineering checkpoint (December 30 UTC); Phase 15.11 closes on publication of the acceptance record. The original 17-phase roadmap remains the basis of the 82.4% figure; proposed AI phases are tracked separately.
 
 ## Overview
 
 GRIDHACKER AI is the planned AI-enhanced evolution of Black Arrow's repeatable AWS resource inventory and FinOps analysis platform. The existing application demonstrates Python automation, AWS API integration, resource governance, security configuration assessment and cost visibility. It includes deployed Lambda execution, encrypted S3 report publication, EventBridge Scheduler, separate delivery and execution failure queues, CloudWatch monitoring and scoped IAM roles. A manual Lambda invocation and a controlled one-time scheduled invocation have passed observed execution and publication checks.
 
-The continuous integration foundation now runs in GitHub Actions. Separate AWS OIDC roles and environment-based approval controls have been validated; actual Terraform planning authorization and controlled deployment workflows remain in development. The permanent daily schedule remains disabled. The application does not automatically remediate discovered resources.
+The continuous integration foundation now runs in GitHub Actions. Separate AWS OIDC roles and environment-based approval controls have been validated; controlled Terraform planning and selected permission boundaries are validated; controlled deployment remains in development. The permanent daily schedule remains disabled. The application does not automatically remediate discovered resources.
 
 The future intelligence layer is intended to explain verified findings, support cloud inventory questions and help engineers interpret proposed infrastructure changes. No generative AI functionality has been implemented or deployed. This is an advanced functional prototype in an authorized personal development laboratory, not a production-certified or commercially released service.
 
@@ -168,7 +168,7 @@ The Lambda handler and publisher have passed local tests using mocked inventory 
 | Automated testing | Python unittest, mocks and Botocore Stubber | 229 discovered tests passed; all four collectors fully covered |
 | Coverage enforcement | Coverage.py and `scripts/check_coverage.py` | 11/11 local quality gates passed |
 | Continuous integration | GitHub Actions | Python, Terraform static checks and Lambda packaging validated |
-| Cloud identity for CI/CD | GitHub OIDC and AWS STS | Both authentication roles validated; planning permissions pending |
+| Cloud identity for CI/CD | GitHub OIDC and AWS STS | Both authentication roles validated; restricted planning policy deployed and tested |
 | Controlled deployment | Terraform and GitHub environments | In development; no CI apply enabled |
 | Generative AI | Amazon Bedrock (proposed) | Concept only; not implemented |
 | Version control | Git and GitHub | Implemented |
@@ -212,7 +212,8 @@ blackarrow-inventory-project/
 │   ├── python-ci.yml
 │   ├── terraform-ci.yml
 │   ├── lambda-package.yml
-│   └── aws-oidc-validation.yml
+│   ├── aws-oidc-validation.yml
+│   └── terraform-plan.yml
 ├── src/
 │   ├── __init__.py
 │   ├── config.py
@@ -281,7 +282,8 @@ blackarrow-inventory-project/
 ├── docs/
 │   ├── phase12-deployment-validation.md
 │   ├── phase13-eventbridge-scheduling.md
-│   └── phase14-testing-validation.md
+│   ├── phase14-testing-validation.md
+│   └── phase15-11-plan-security-acceptance.md
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── requirements-lambda.txt
@@ -485,7 +487,7 @@ flowchart TD
     G --> O[Manual OIDC validation]
     O --> P[dev-plan environment: authentication verified]
     O --> A[dev-apply environment: manual approval and authentication verified]
-    P -. planned .-> PLAN[Restricted Terraform plan]
+    P --> PLAN[Restricted Terraform plan and isolation checks]
     PLAN -. planned .-> REVIEW[Review immutable plan and artifact]
     REVIEW -. planned .-> APPLY[Explicitly approved Terraform apply]
     APPLY -. planned .-> ACCEPT[Acceptance tests]
@@ -499,19 +501,20 @@ Solid paths depict implemented validation; dotted paths are proposed deployment 
 | `terraform-ci.yml` | Format, backend-disabled initialization and validation of three roots and five modules; readonly root lockfiles; no cloud authentication |
 | `lambda-package.yml` | Linux CI ZIP build targeting Python 3.13/x86_64, seven pinned dependencies, archive checks, isolated imports and SHA-256 manifest |
 | `aws-oidc-validation.yml` | Manual main-branch environment dispatch, short-lived credentials, account/session checks and selected negative authorization tests |
+| `terraform-plan.yml` | Manual protected-main baseline; verified deployed ZIP; locked plan; opt-in live isolation; sanitized results only |
 
-The protected `main` branch requires pull requests and ten GitHub Actions status checks. Both `dev-plan` and `dev-apply` environments are restricted to `main`; the apply environment requires manual reviewer approval. The solo-project approval gate permits self-review and is not independent separation of duties. OIDC roles use exact environment-specific trust subjects and short-lived sessions. Neither role had attached managed policies or inline identity policies at the last verified checkpoint. Both authentication workflows passed; a selected IAM listing operation was denied for each role. This does not establish exhaustive permission isolation.
+The protected `main` branch requires pull requests and ten GitHub Actions status checks. Both `dev-plan` and `dev-apply` environments are restricted to `main`; the apply environment requires manual reviewer approval. The solo-project approval gate permits self-review and is not independent separation of duties. OIDC roles use exact environment-specific trust subjects and short-lived sessions. The planning role now has one scoped inline policy; the apply role remains authentication-only. Neither role has attached managed policies at the last verified policy deployment. Both authentication workflows passed; nine live planning-role isolation checks and 13 deployed-role policy simulations passed. These do not establish exhaustive permission isolation.
 
-The OIDC administration root uses a separate remote-state key, `security/github-oidc/terraform.tfstate`. Keep this root under authorized human administration. The planning IAM policy is the next implementation task (Phase 15.11B); no additional planning or deployment privileges have been confirmed. State key separation alone is not an access-control boundary.
+The OIDC administration root uses a separate remote-state key, `security/github-oidc/terraform.tfstate`. Keep this root under authorized human administration. The deployed planning policy explicitly denies administrative state access and application state overwrite/deletion while permitting development state read and lockfile management. State key separation alone is not an access-control boundary. No CI apply permissions were added.
 
 CI builds are validated artifacts, not deployed packages. The CI ZIP hash differs from the existing deployed package; no reproducible byte-for-byte build guarantee is claimed. Review package identity before live planning. Never publish credentials, raw Terraform state, saved plans, JSON plans, live inventory data or sensitive logs in this public repository. Apply requires an explicitly authorized, reviewed plan tied to its approved source and artifact.
 
-#### Last verified CI/CD evidence — December 26, 2026
+#### Last verified CI/CD evidence — December 29, 2026
 
 | Evidence | Result |
 |---|---|
 | Phase 14 publication | Merged to `main` (`776b24a`) |
-| CI foundation, OIDC root, validation workflow | Three protected PRs merged |
+| CI foundation, OIDC root, validation workflow | Seven protected PRs merged (including initial CI foundation) |
 | Latest verified main Python / Terraform / Lambda CI | Success |
 | Terraform static validation targets | 8 (3 roots, 5 modules) |
 | OIDC IAM root initial deployment | 2 added, 0 changed, 0 destroyed |
@@ -519,9 +522,12 @@ CI builds are validated artifacts, not deployed packages. The CI ZIP hash differ
 | Plan / apply OIDC authentication | Both successful |
 | Apply environment approval gate | Pending approval observed; subsequent validation succeeded |
 | Application state assessment | 26 managed resources and 5 data sources |
-| Live CI Terraform plan / apply | Not yet implemented or validated |
+| Restricted planning policy deployment | 1 added, 0 changed, 0 destroyed; OIDC root now 3 managed resources |
+| Live CI Terraform plan | Zero changes and zero drift on Windows and Linux; [baseline run 52652394134](https://github.com/BlackArrowCloud2027/blackarrow-inventory-project/actions/runs/52652394134) |
+| Live isolation / deployed-role simulation | 9/9 and 13/13 passed; [isolation run 52654919054](https://github.com/BlackArrowCloud2027/blackarrow-inventory-project/actions/runs/52654919054) |
+| CI apply | Not implemented or performed |
 
-Offline CI does not access AWS. Authentication validation does not execute Terraform or mutate application infrastructure.
+Offline CI does not access AWS. Authentication validation does not execute Terraform. The authenticated baseline workflow plans with state locking but does not apply. See the [Phase 15.11 security acceptance record](docs/phase15-11-plan-security-acceptance.md) for evidence, reproduction and limitations.
 
 ## RDS inventory and database governance
 
@@ -750,8 +756,8 @@ The infrastructure implementation separates the remote-state bootstrap from the 
 | `scheduler` | Schedule group and daily schedule, dedicated IAM role/policy, two SQS queues and policies, Lambda failure policy and async configuration | 10 |
 | **Application total** | | **26** |
 | **Total including bootstrap** | | **32** |
-| Separate OIDC administration root (Phase 15) | Two authentication roles | 2 |
-| **Total managed across three roots** | | **34** |
+| Separate OIDC administration root (Phase 15) | Two authentication roles and one inline planning policy | 3 |
+| **Total managed across three roots** | | **35** |
 
 ### Remote state and security
 
@@ -783,7 +789,7 @@ The infrastructure implementation separates the remote-state bootstrap from the 
 
 Validation date: December 23, 2026. The artifact was built with Python 3.13 and packages Boto3 1.44.23, Botocore 1.44.23 and their pinned dependencies. The smoke test verified imports from the extracted ZIP and the public CA certificate bundle without invoking the handler or accessing AWS. Filename checks are not a comprehensive secret scan.
 
-The original 16 application resources and six bootstrap resources were deployed in Phase 12. Phase 13 added ten application resources, bringing the bootstrap/application subtotal to 32. Phase 15 added two authentication roles in a separate root, bringing the last verified managed-resource total to 34; data sources are excluded. Live Lambda behavior, selected IAM authorization tests, report delivery and alarm configuration have been verified. The protected bootstrap backup was user-confirmed as part of deployment authorization; no backup contents are published. EventBridge Scheduler is deployed; SNS notifications are not configured.
+The original 16 application resources and six bootstrap resources were deployed in Phase 12. Phase 13 added ten application resources, bringing the bootstrap/application subtotal to 32. Phase 15 added two authentication roles and one restricted inline planning policy in a separate root, bringing the last recorded managed-resource total to 35; data sources are excluded. Live Lambda behavior, selected IAM authorization tests, report delivery and alarm configuration have been verified. The protected bootstrap backup was user-confirmed as part of deployment authorization; no backup contents are published. EventBridge Scheduler is deployed; SNS notifications are not configured.
 
 See [Terraform infrastructure documentation](terraform/README.md) for the detailed module configuration and deployment preparation.
 
@@ -821,7 +827,7 @@ The daily schedule remains disabled by default (`scheduler_enabled = false`). En
 | Report delivery | Manifest-last publication verified using mocks and manual and scheduled live report sets |
 | Failure handling | Separate encrypted Scheduler DLQ and Lambda failure destination; configuration verified |
 | Monitoring | CloudWatch log delivery, retention and alarm configuration verified |
-| CI/CD | CI checks and OIDC authentication validated; least-privilege plan/apply permissions and deployment workflows pending |
+| CI/CD | CI and OIDC validated; restricted planning and selected isolation checks passed; apply permissions and deployment workflow pending |
 
 ## Required IAM permissions
 
@@ -963,7 +969,7 @@ The application also calls STS GetCallerIdentity, which does not require an expl
 - [x] Measure statement and branch coverage and enforce 11 coverage gates locally.
 - [x] GitHub Actions Python, Terraform static validation and Lambda package workflows implemented.
 - [x] GitHub-to-AWS OIDC authentication and manual apply-environment approval validated.
-- [ ] Least-privilege plan authorization and controlled CI Terraform plan validated.
+- [x] Restricted plan authorization and controlled CI Terraform plan validated for the tested scope.
 - [ ] Controlled deployment workflow and acceptance/failure checks completed.
 - [x] Local Lambda integration and mocked S3 publication validated.
 - [x] First end-to-end live AWS Lambda execution and report delivery validated; broader Phase 16 acceptance tests remain planned.
@@ -1009,7 +1015,7 @@ After serverless deployment, disable any schedule and review a Terraform destruc
 - [x] Phase 12 — AWS deployment (live validation and publication complete)
 - [x] Phase 13 — EventBridge scheduled automation (merged and published; daily schedule disabled)
 - [x] Phase 14 — Expanded automated unit testing and collector-level coverage (merged and published)
-- [ ] Phase 15 — GitHub Actions CI/CD pipeline (10/14 milestones complete; Phase 15.11B next)
+- [ ] Phase 15 — GitHub Actions CI/CD pipeline (11/14 milestones complete after acceptance publication; Phase 15.12 next)
 - [ ] Phase 16 — Deployment validation
 - [ ] Phase 17 — Final architecture documentation and portfolio evidence
 
@@ -1042,7 +1048,7 @@ Design boundaries: process only authorized report sets, distinguish publication 
 
 ## Implementation progress
 
-Implementation and publication milestone: **14 of 17 original phases (82.4%)**. Phase 15 is in progress with 10 of 14 milestones complete (71.4%). The proposed AI expansion (Phases 18–23) is tracked separately and is not included in the original progress denominator. These counts measure project milestones, not production readiness.
+Implementation and publication milestone: **14 of 17 original phases (82.4%)**. Phase 15 is in progress with 11 of 14 milestones complete (78.6%) after this acceptance record is published. The proposed AI expansion (Phases 18–23) is tracked separately and is not included in the original progress denominator. These counts measure project milestones, not production readiness.
 
 ![Implementation Progress](https://img.shields.io/badge/Implementation%20Progress-82%25-FF1A1A?style=for-the-badge)
 ![Collectors](https://img.shields.io/badge/Collectors-4%20of%204-success?style=for-the-badge)
@@ -1086,7 +1092,7 @@ Account-wide S3 discovery returned resources outside the selected regional scope
 | Terraform, IAM and CloudWatch | Deployed; live security and monitoring verified |
 | EventBridge Scheduler | Deployed; controlled scheduled execution verified; daily disabled |
 | Automated testing | 229 tests passed; 11 coverage gates passed locally and in CI |
-| GitHub Actions CI/CD | CI and OIDC validation implemented; controlled planning and deployment in progress |
+| GitHub Actions CI/CD | CI, OIDC and controlled planning validated; deployment approval in development |
 
 ### Local serverless validation — December 23, 2026
 
@@ -1159,9 +1165,9 @@ The initial successful observation ended at 23:54:39 UTC, before the full retry 
 
 ### Next milestone
 
-Resume **Phase 15.11B — Least-privilege Terraform planning policy** on `feature/github-terraform-plan`. Phase 15.11A resource assessment is complete (31 state entries, including 26 managed resources and five data sources). Implement and validate the proposed policy under the separate OIDC administration root before granting any live planning permissions. Then complete controlled plan execution, package integrity, authorization tests, manual deployment controls and Phase 15 documentation. Keep recurring inventory disabled unless explicitly authorized. Complete Phases 16–17 before beginning the proposed AI roadmap.
+Proceed to **Phase 15.12 — Controlled Terraform deployment approval** after this acceptance record is merged. Design the private immutable plan and package review path, scoped deployment identity, manual approval and stale-plan protections before enabling CI apply. Keep recurring inventory disabled unless explicitly authorized. Complete Phases 16–17 before beginning the proposed AI roadmap.
 
-**Last updated:** December 29, 2026 (documentation; last verified engineering checkpoint December 26, 2026).
+**Last updated:** December 29, 2026 (Central time; final isolation execution December 30 UTC).
 
 ```text
 CORE SYSTEM ............ OPERATIONAL (LAB)
@@ -1169,6 +1175,7 @@ CLOUD INVENTORY ........ VALIDATED
 GOVERNANCE / FINOPS .... VALIDATED
 CONTINUOUS INTEGRATION . VALIDATED
 OIDC AUTHENTICATION .... VALIDATED
+CONTROLLED PLANNING .... VALIDATED
 CONTROLLED DEPLOYMENT .. IN DEVELOPMENT
 AI INTELLIGENCE ........ PLANNED
 PRODUCTION RELEASE ..... PENDING
