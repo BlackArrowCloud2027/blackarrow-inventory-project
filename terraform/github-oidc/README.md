@@ -1,6 +1,6 @@
 # GRIDHACKER AI | GitHub Actions OIDC identity infrastructure
 
-**Status:** Phase 15.11C complete — December 29, 2026. Restricted planning permissions are deployed in the authorized Black Arrow personal AWS development lab. Live CI Terraform planning and deployment remain pending.
+**Status:** Phase 15.11 technical acceptance complete — December 29, 2026 (Central time). Restricted planning permissions are deployed and live planning and selected isolation checks have passed. CI apply remains disabled.
 
 This separate Terraform administration root manages two GitHub OIDC IAM roles and one restricted inline planning policy. The pre-existing account-wide GitHub OIDC provider is read as a data source; it is not created, imported or changed.
 
@@ -37,7 +37,7 @@ The role maximum session duration is one hour. The existing `aws-oidc-validation
 
 The planning role is not strictly read-only: Terraform requires lockfile management. Lockfile permissions do not permit writing the application state object. Configuration inspection can expose sensitive metadata, and Lambda `GetFunction` may expose a deployment-package download URL. Restrict output and access accordingly.
 
-This is a restricted policy validated for the simulated cases, not an established minimum permission set. Actual provider refresh behavior and live OIDC permission boundaries must still be tested.
+This is a restricted policy validated for the observed provider refresh, live authorization probes and simulated cases, not an established minimum permission set.
 
 ## State and administration
 
@@ -46,7 +46,7 @@ Keep this root under authorized local administrator control. The existing secure
 - Application: `inventory/dev/terraform.tfstate`
 - OIDC administration: `security/github-oidc/terraform.tfstate`
 
-A separate key is not an IAM security boundary by itself. The planning policy explicitly denies S3 access to OIDC administration state objects; live isolation testing remains pending. Use the ignored `backend.local.tfbackend` configuration with the existing bucket and independently verified allowed account IDs. Do not copy application backend configuration wholesale. Preserve state encryption and native S3 lockfile settings.
+A separate key is not an IAM security boundary by itself. The planning policy explicitly denies S3 access to OIDC administration state objects; live HeadObject denial was verified after independently confirming administrative state existence. Use the ignored `backend.local.tfbackend` configuration with the existing bucket and independently verified allowed account IDs. Do not copy application backend configuration wholesale. Preserve state encryption and native S3 lockfile settings.
 
 ### Required local variables
 
@@ -103,9 +103,13 @@ The root now manages three resources (two IAM roles and one inline policy) and c
 
 Simulation and static validation are not live authorization guarantees. The successful deployment and zero-drift assessment establish the recorded configuration, not the success of a GitHub-hosted Terraform plan.
 
-## Next checkpoint — Phase 15.11D
+## Phase 15.11D–G — controlled planning and isolation
 
-Implement a manual, protected-main-only planning workflow using the `dev-plan` environment and the restricted planning role. Verify the Lambda package identity before live planning, preserve state locking, and publish only sanitized results. Do not upload raw plans or state as public CI artifacts.
+The protected-main-only `terraform-plan.yml` workflow uses the restricted `dev-plan` role, verifies deployed ZIP integrity, locks development state and publishes sanitized results only. The final cross-platform baseline reported zero changes and zero drift. The opt-in isolation workflow passed nine live checks, and deployed-role policy simulation passed 13/13 cases. The state bytes, lineage, serial and S3 object version matched before and after the isolation window; the lock was absent at both endpoints. See [the security acceptance record](../../docs/phase15-11-plan-security-acceptance.md) for evidence and limitations.
+
+## Next checkpoint — Phase 15.12
+
+Design controlled deployment approval before granting apply permissions. Do not upload raw plans or state as public CI artifacts.
 
 The apply role remains authentication-only; automated deployment is not enabled. The recurring inventory schedule remains disabled at its last verification. GRIDHACKER AI inference capabilities remain planned, not deployed.
 
