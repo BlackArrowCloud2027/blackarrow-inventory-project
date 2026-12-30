@@ -1,0 +1,106 @@
+name: Terraform Deployment Identity Probe
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  probe:
+    name: Verify protected deployment identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dev-deploy
+    permissions:
+      id-token: write
+    env:
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+      AWS_REGION: us-east-1
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_PAGER: ''
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      ROLE_NAME: blackarrow-github-terraform-apply-role
+      SESSION_NAME: blackarrow-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Verify execution context
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == 'BlackArrowCloud2027/blackarrow-inventory-project' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/main' ]]
+          [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]
+          [[ "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
+          echo 'Execution context verified.'
+
+      - name: Check non-secret OIDC claims
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -S - <<'PY'
+          import base64
+          import json
+          import os
+          import re
+          import urllib.parse
+          import urllib.request
+
+          url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+          url += ('&' if '?' in url else '?') + urllib.parse.urlencode({'audience': 'sts.amazonaws.com'})
+          request = urllib.request.Request(url, headers={
+              'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN'],
+          })
+          with urllib.request.urlopen(request, timeout=20) as response:
+              token = json.load(response)['value']
+          payload = token.split('.')[1]
+          claims = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+          expected = {
+              'iss': 'https://token.actions.githubusercontent.com',
+              'aud': 'sts.amazonaws.com',
+              'sub': 'repo:BlackArrowCloud2027@367120527/blackarrow-inventory-project@1494253194:environment:dev-deploy',
+              'repository_id': '1494253194',
+              'repository_owner_id': '367120527',
+              'ref': 'refs/heads/main',
+              'environment': 'dev-deploy',
+          }
+          for key, value in expected.items():
+              if claims.get(key) != value:
+                  raise SystemExit('Unexpected OIDC claim: ' + key)
+              print('PASS: ' + key)
+          workflow = claims.get('job_workflow_ref', '')
+          sha = claims.get('job_workflow_sha', '')
+          if not re.fullmatch(r'[0-9a-f]{40}', sha):
+              raise SystemExit('Missing or invalid reusable workflow SHA')
+          expected_workflow = 'BlackArrowCloud2027/blackarrow-inventory-project/.github/workflows/terraform-deploy-identity-probe.yml@' + sha
+          if workflow != expected_workflow:
+              raise SystemExit('Reusable workflow is not pinned to its exact SHA')
+          print('PASS: SHA-pinned reusable workflow')
+          print('job_workflow_ref: ' + workflow)
+          PY
+
+      - name: Authenticate to AWS using OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ env.ROLE_NAME }}
+          aws-region: us-east-1
+          audience: sts.amazonaws.com
+          role-session-name: ${{ env.SESSION_NAME }}
+          role-duration-seconds: 900
+          allowed-account-ids: ${{ secrets.AWS_ACCOUNT_ID }}
+          mask-aws-account-id: true
+          unset-current-credentials: true
+          use-existing-credentials: false
+          retry-max-attempts: 2
+
+      - name: Verify AWS identity without deploying
+        shell: bash
+        run: |
+          set -euo pipefail
+          account="$(aws sts get-caller-identity --query Account --output text)"
+          arn="$(aws sts get-caller-identity --query Arn --output text)"
+          [[ "$account" == "$AWS_ACCOUNT_ID" ]]
+          [[ "$arn" == "arn:aws:sts::${AWS_ACCOUNT_ID}:assumed-role/${ROLE_NAME}/${SESSION_NAME}" ]]
+          [[ -n "${AWS_SESSION_TOKEN:-}" ]]
+          echo 'PASS: AWS temporary deployment identity'
+          echo 'Authentication only. No infrastructure deployment performed.'
