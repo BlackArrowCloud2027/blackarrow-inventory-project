@@ -99,6 +99,7 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           from pathlib import Path
           import subprocess
           import tempfile
@@ -146,6 +147,59 @@ jobs:
 
           def read_json(command):
               return json.loads(run(command).stdout)
+
+          def detail_lines(entries, label):
+              # Print only static Terraform identifiers and top-level schema keys.
+              # Never print before/after values, nested keys, or arbitrary instance keys.
+              def identifier(value):
+                  return (isinstance(value, str) and
+                          re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]{0,80}', value) is not None)
+
+              def has_unknown(value):
+                  if isinstance(value, dict):
+                      return any(has_unknown(v) for v in value.values())
+                  if isinstance(value, list):
+                      return any(has_unknown(v) for v in value)
+                  return value is True
+
+              result = []
+              for entry in entries:
+                  if entry.get('mode') != 'managed':
+                      continue
+                  change = entry['change']
+                  actions = tuple(change['actions'])
+                  if actions == ('no-op',):
+                      continue
+                  allowed_actions = {('create',), ('update',), ('delete',),
+                                     ('create', 'delete'), ('delete', 'create')}
+                  action = ','.join(actions) if actions in allowed_actions else 'other'
+                  module = entry.get('module_address', '')
+                  kind, name = entry.get('type'), entry.get('name')
+                  if (module in ('', 'module.iam', 'module.lambda', 'module.monitoring',
+                                 'module.report_storage', 'module.scheduler') and
+                          identifier(kind) and identifier(name)):
+                      address = '.'.join(part for part in (module, kind, name) if part)
+                      if 'index' in entry:
+                          index = entry['index']
+                          if kind == 'aws_cloudwatch_metric_alarm' and index in ('duration', 'errors', 'throttles'):
+                              address += '[' + index + ']'
+                          else:
+                              address += '[index-redacted]'
+                  else:
+                      address = '[address-redacted]'
+                  before, after = change.get('before'), change.get('after')
+                  before = before if isinstance(before, dict) else {}
+                  after = after if isinstance(after, dict) else {}
+                  unknown = change.get('after_unknown')
+                  unknown = unknown if isinstance(unknown, dict) else {}
+                  keys = set(before) | set(after) | set(unknown)
+                  changed = sorted(key for key in keys if
+                                   (key in before) != (key in after) or
+                                   before.get(key) != after.get(key) or
+                                   has_unknown(unknown.get(key)))
+                  fields = ','.join(key if identifier(key) else '[key-redacted]' for key in changed)
+                  result.append(f'{label} {address} | action={action} | attributes={fields or "none-listed"}')
+              return result
 
           def lambda_state_hash(state):
               matches = [instance['attributes'] for resource in state['resources']
@@ -287,6 +341,10 @@ jobs:
                       '- Raw plan and state: NOT UPLOADED', '',
                       'Any proposed change requires review; identical ZIP bytes do not guarantee a no-op plan.',
                   ]
+                  lines.extend(['', '### Proposed managed-resource changes'])
+                  lines.extend(detail_lines(changes, 'PLAN_DETAIL') or ['None'])
+                  lines.extend(['', '### Detected managed-resource drift'])
+                  lines.extend(detail_lines(plan.get('resource_drift', []), 'DRIFT_DETAIL') or ['None'])
                   summary = '\n'.join(lines) + '\n'
                   with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
                       output.write(summary)
