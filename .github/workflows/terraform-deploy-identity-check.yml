@@ -29,4 +29,6 @@ jobs:
     needs: preflight
     permissions:
       id-token: write
-    uses: BlackArrowCloud2027/blackarrow-inventory-project/.github/workflows/terraform-deploy-identity-probe.yml@d16f4a7b849690c5afe26dab691b84ccecb3ee96
+    uses: BlackArrowCloud2027/blackarrow-inventory-project/.github/workflows/terraform-deploy-identity-probe.yml@0a5045dbe6a0c04e9fc288e961a6609face52ef0
+    with:
+      aws_account_id: ${{ vars.AWS_ACCOUNT_ID }}
