@@ -94,7 +94,9 @@ module "lambda" {
   included_regions     = var.included_regions
   excluded_regions     = var.excluded_regions
 
-  tags = local.common_tags
+  tags = merge(local.common_tags, {
+    DeploymentValidation = "phase15-12-validation"
+  })
 
   depends_on = [
     module.report_storage
