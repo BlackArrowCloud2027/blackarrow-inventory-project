@@ -2,7 +2,11 @@ name: Terraform Deployment Identity Probe
 
 on:
   workflow_call:
-
+    inputs:
+      aws_account_id:
+        description: Authorized AWS deployment account ID
+        required: true
+        type: string
 permissions: {}
 
 jobs:
@@ -10,11 +14,11 @@ jobs:
     name: Verify protected deployment identity
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: dev-deploy
+    environment: dev-apply
     permissions:
       id-token: write
     env:
-      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+      AWS_ACCOUNT_ID: ${{ inputs.aws_account_id }}
       AWS_REGION: us-east-1
       AWS_DEFAULT_REGION: us-east-1
       AWS_EC2_METADATA_DISABLED: 'true'
@@ -58,11 +62,11 @@ jobs:
           expected = {
               'iss': 'https://token.actions.githubusercontent.com',
               'aud': 'sts.amazonaws.com',
-              'sub': 'repo:BlackArrowCloud2027@367120527/blackarrow-inventory-project@1494253194:environment:dev-deploy',
+              'sub': 'repo:BlackArrowCloud2027@367120527/blackarrow-inventory-project@1494253194:environment:dev-apply',
               'repository_id': '1494253194',
               'repository_owner_id': '367120527',
               'ref': 'refs/heads/main',
-              'environment': 'dev-deploy',
+              'environment': 'dev-apply',
           }
           for key, value in expected.items():
               if claims.get(key) != value:
@@ -82,12 +86,12 @@ jobs:
       - name: Authenticate to AWS using OIDC
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ env.ROLE_NAME }}
+          role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ env.ROLE_NAME }}
           aws-region: us-east-1
           audience: sts.amazonaws.com
           role-session-name: ${{ env.SESSION_NAME }}
           role-duration-seconds: 900
-          allowed-account-ids: ${{ secrets.AWS_ACCOUNT_ID }}
+          allowed-account-ids: ${{ inputs.aws_account_id }}
           mask-aws-account-id: true
           unset-current-credentials: true
           use-existing-credentials: false
