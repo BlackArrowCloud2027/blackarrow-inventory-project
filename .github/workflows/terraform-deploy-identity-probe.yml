@@ -14,7 +14,7 @@ jobs:
     name: Verify protected deployment identity
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: dev-deploy
+    environment: dev-apply
     permissions:
       id-token: write
     env:
@@ -62,11 +62,11 @@ jobs:
           expected = {
               'iss': 'https://token.actions.githubusercontent.com',
               'aud': 'sts.amazonaws.com',
-              'sub': 'repo:BlackArrowCloud2027@367120527/blackarrow-inventory-project@1494253194:environment:dev-deploy',
+              'sub': 'repo:BlackArrowCloud2027@367120527/blackarrow-inventory-project@1494253194:environment:dev-apply',
               'repository_id': '1494253194',
               'repository_owner_id': '367120527',
               'ref': 'refs/heads/main',
-              'environment': 'dev-deploy',
+              'environment': 'dev-apply',
           }
           for key, value in expected.items():
               if claims.get(key) != value:
